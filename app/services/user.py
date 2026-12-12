@@ -2,8 +2,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.user import User
 from app.repositories.user import UserRepository
-from app.schemas.user import UserCreate
-from app.core.security import hash_password
+from app.schemas.user import UserCreate, UserLogin
+from app.core.security import hash_password, verify_password
+from app.core.token import create_access_token
 
 
 class UserService:
@@ -31,13 +32,20 @@ class UserService:
             hashed_password=hashed_password,
         )
 
-        return await self.repository.create(user_data)
+        return await self.repository.create(new_user)
 
-    async def get_by_email(self, email: str):
-        return await self.repository.get_by_email(email)
+    async def login_user(self, login_data: UserLogin):
 
-    async def get_by_username(self, username: str):
-        return await self.repository.get_by_username(username)
+        user = await self.repository.get_by_email(login_data.email)
 
-    async def get_by_email(self, id: id):
-        return await self.repository.get_by_id(id)
+        if not user:
+            raise ValueError("Invalid email or passowrd")
+
+        password_is_valid = verify_password(login_data.password, user.hashed_password)
+
+        if not password_is_valid:
+            raise ValueError("Invalid email or passowrd")
+
+        access_token = create_access_token(data={"sub": str(user.id)})
+
+        return {"access_token": access_token, "token_type": "bearer"}

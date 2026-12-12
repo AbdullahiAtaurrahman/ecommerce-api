@@ -1,0 +1,22 @@
+from fastapi import FastAPI
+
+from app.api.v1.endpoints import users
+
+app = FastAPI(
+    title="E-commerce API",
+    description="A RESTful E-commerce API built with FastAPI and PostgreSQL",
+    version="1.0.0",
+)
+
+
+# Register routers
+app.include_router(
+    users.router,
+    prefix="/api/v1/users",
+    tags=["Users"],
+)
+
+
+@app.get("/")
+async def root():
+    return {"message": "Welcome to the E-commerce API"}
