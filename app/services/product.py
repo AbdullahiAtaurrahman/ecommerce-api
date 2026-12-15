@@ -1,6 +1,7 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.repositories.product import ProductRepository
+from app.repositories.category import CategoryRepository
 from app.models.product import Product
 from app.schemas.product import ProductUpdate, ProductCreate
 
@@ -8,13 +9,27 @@ from app.schemas.product import ProductUpdate, ProductCreate
 class ProductService:
     def __init__(self, session: AsyncSession):
         self.repository = ProductRepository(session)
+        self.category_repository = CategoryRepository(session)
 
-    async def create_product(self, product_data: ProductCreate, user_id: int):
+    async def create_product(
+        self,
+        product_data: ProductCreate,
+        user_id: int,
+    ):
+        if product_data.category_id is not None:
+            category = await self.category_repository.get_by_id(
+                product_data.category_id
+            )
+
+            if category is None:
+                raise ValueError("Category does not exist")
+
         product = Product(
             name=product_data.name,
             description=product_data.description,
             price=product_data.price,
             stock_quantity=product_data.stock_quantity,
+            category_id=product_data.category_id,
             created_by=user_id,
         )
 
@@ -44,6 +59,15 @@ class ProductService:
             return None
 
         update_data = product_data.model_dump(exclude_unset=True)
+
+        if "category_id" in update_data:
+            category_id = update_data["category_id"]
+
+            if category_id is not None:
+                category = await self.category_repository.get_by_id(category_id)
+
+            if category is None:
+                raise ValueError("Category does not exist")
 
         for field, value in update_data.items():
             setattr(product, field, value)

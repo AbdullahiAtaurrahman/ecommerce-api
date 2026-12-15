@@ -8,6 +8,7 @@ class ProductCreate(BaseModel):
     description: str | None = None
     price: Decimal = Field(gt=0, max_digits=10, decimal_places=2)
     stock_quantity: int = Field(default=0, ge=0)
+    category_id: int | None = None
 
 
 class ProductUpdate(BaseModel):
@@ -21,6 +22,7 @@ class ProductUpdate(BaseModel):
     )
     stock_quantity: int | None = Field(default=None, ge=0)
     is_active: bool | None = None
+    category_id: int | None = None
 
 
 class ProductResponse(BaseModel):
@@ -31,5 +33,6 @@ class ProductResponse(BaseModel):
     stock_quantity: int
     is_active: bool
     created_by: int
+    category_id: int | None = None
 
     model_config = ConfigDict(from_attributes=True)

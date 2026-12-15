@@ -21,7 +21,16 @@ async def create_product(
     service: ProductService = Depends(get_product_service),
     current_user: User = Depends(get_current_user),
 ):
-    return await service.create_product(product_data, current_user.id)
+    try:
+        return await service.create_product(
+            product_data,
+            current_user.id,
+        )
+    except ValueError as error:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(error),
+        )
 
 
 @router.get(
@@ -68,10 +77,16 @@ async def update_product(
     service: ProductService = Depends(get_product_service),
     current_user: User = Depends(get_current_admin),
 ):
-    product = await service.update_product(
-        product_id,
-        product_data,
-    )
+    try:
+        product = await service.update_product(
+            product_id,
+            product_data,
+        )
+    except ValueError as error:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(error),
+        )
 
     if product is None:
         raise HTTPException(

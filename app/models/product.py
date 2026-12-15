@@ -1,5 +1,5 @@
 from sqlalchemy import String, Integer, Float, Text, Boolean, ForeignKey, Numeric
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 from decimal import Decimal
 
 from app.database import Base
@@ -45,4 +45,14 @@ class Product(Base):
     created_by: Mapped[int] = mapped_column(
         ForeignKey("users.id"),
         nullable=False,
+    )
+    category_id: Mapped[int | None] = mapped_column(
+        ForeignKey("categories.id"),
+        nullable=True,
+        index=True,
+    )
+
+    category = relationship(
+        "Category",
+        back_populates="products",
     )

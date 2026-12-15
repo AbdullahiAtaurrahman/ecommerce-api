@@ -2,6 +2,7 @@ from fastapi import FastAPI
 
 from app.api.v1.endpoints import users
 from app.api.v1.endpoints import products
+from app.api.v1.endpoints import categories
 
 app = FastAPI(
     title="E-commerce API",
@@ -21,6 +22,12 @@ app.include_router(
     products.router,
     prefix="/api/v1/products",
     tags=["Products"],
+)
+
+app.include_router(
+    categories.router,
+    prefix="/api/v1/categories",
+    tags=["Categories"],
 )
 
 
