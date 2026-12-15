@@ -190,3 +190,71 @@ async def test_customer_cannot_delete_product(client, admin, customer):
 
     assert response.status_code == 403
     assert response.json()["detail"] == "Admin privileges required"
+
+
+async def test_create_product_with_negative_price(client, admin):
+    response = await client.post(
+        "/api/v1/products",
+        json={
+            "name": "Invalid Product",
+            "price": "-5000.00",
+            "stock_quantity": 10,
+        },
+        headers=admin["headers"],
+    )
+
+    assert response.status_code == 422
+
+
+async def test_create_product_with_negative_stock(client, admin):
+    response = await client.post(
+        "/api/v1/products",
+        json={
+            "name": "Invalid Product",
+            "price": "5000.00",
+            "stock_quantity": -5,
+        },
+        headers=admin["headers"],
+    )
+
+    assert response.status_code == 422
+
+
+async def test_create_product_without_name(client, admin):
+    response = await client.post(
+        "/api/v1/products",
+        json={
+            "price": "5000.00",
+            "stock_quantity": 10,
+        },
+        headers=admin["headers"],
+    )
+
+    assert response.status_code == 422
+
+
+async def test_create_product_with_invalid_price(client, admin):
+    response = await client.post(
+        "/api/v1/products",
+        json={
+            "name": "Invalid Product",
+            "price": "not-a-price",
+            "stock_quantity": 10,
+        },
+        headers=admin["headers"],
+    )
+
+    assert response.status_code == 422
+
+
+async def test_unauthenticated_user_cannot_create_product(client):
+    response = await client.post(
+        "/api/v1/products",
+        json={
+            "name": "Unauthorized Product",
+            "price": "5000.00",
+            "stock_quantity": 10,
+        },
+    )
+
+    assert response.status_code == 401
