@@ -1,5 +1,192 @@
-def test_root_endpoint(client):
-    response = client.get("/")
+async def test_root_endpoint(client):
+    response = await client.get("/")
 
     assert response.status_code == 200
     assert response.json() == {"message": "Welcome to the E-commerce API"}
+
+
+async def test_admin_can_create_product(client, admin):
+    product_data = {
+        "name": "Wireless Headphones",
+        "description": "Bluetooth headphones with noise cancellation",
+        "price": "45000.00",
+        "stock_quantity": 25,
+    }
+
+    response = await client.post(
+        "/api/v1/products",
+        json=product_data,
+        headers=admin["headers"],
+    )
+
+    assert response.status_code == 201
+
+    data = response.json()
+
+    assert data["name"] == product_data["name"]
+    assert data["description"] == product_data["description"]
+    assert data["price"] == "45000.00"
+    assert data["stock_quantity"] == 25
+    assert data["is_active"] is True
+    assert data["created_by"] == admin["user"]["id"]
+
+
+async def test_get_products(client, admin):
+    product_data = {
+        "name": "Gaming Mouse",
+        "description": "Wireless gaming mouse",
+        "price": "25000.00",
+        "stock_quantity": 15,
+    }
+
+    create_response = await client.post(
+        "/api/v1/products",
+        json=product_data,
+        headers=admin["headers"],
+    )
+
+    assert create_response.status_code == 201
+
+    response = await client.get("/api/v1/products")
+
+    assert response.status_code == 200
+    assert isinstance(response.json(), list)
+    assert len(response.json()) >= 1
+
+    assert any(product["name"] == "Gaming Mouse" for product in response.json())
+
+
+async def test_get_product_by_id(client, admin):
+    product_data = {
+        "name": "Mechanical Keyboard",
+        "description": "RGB mechanical keyboard",
+        "price": "55000.00",
+        "stock_quantity": 10,
+    }
+
+    create_response = await client.post(
+        "/api/v1/products",
+        json=product_data,
+        headers=admin["headers"],
+    )
+
+    product_id = create_response.json()["id"]
+
+    response = await client.get(f"/api/v1/products/{product_id}")
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["id"] == product_id
+    assert data["name"] == "Mechanical Keyboard"
+    assert data["price"] == "55000.00"
+
+
+async def test_get_nonexistent_product(client):
+    response = await client.get("/api/v1/products/999999")
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Product with ID 999999 not found"
+
+
+async def test_admin_can_update_product(client, admin):
+    create_response = await client.post(
+        "/api/v1/products",
+        json={
+            "name": "Office Chair",
+            "description": "Comfortable office chair",
+            "price": "60000.00",
+            "stock_quantity": 10,
+        },
+        headers=admin["headers"],
+    )
+
+    product_id = create_response.json()["id"]
+
+    update_response = await client.patch(
+        f"/api/v1/products/{product_id}",
+        json={
+            "name": "Executive Office Chair",
+            "price": "85000.00",
+        },
+        headers=admin["headers"],
+    )
+
+    assert update_response.status_code == 200
+
+    data = update_response.json()
+
+    assert data["name"] == "Executive Office Chair"
+    assert data["price"] == "85000.00"
+    assert data["stock_quantity"] == 10
+
+
+async def test_customer_cannot_update_product(client, admin, customer):
+    create_response = await client.post(
+        "/api/v1/products",
+        json={
+            "name": "Smart Watch",
+            "price": "35000.00",
+            "stock_quantity": 5,
+        },
+        headers=admin["headers"],
+    )
+
+    product_id = create_response.json()["id"]
+
+    response = await client.patch(
+        f"/api/v1/products/{product_id}",
+        json={"price": "30000.00"},
+        headers=customer["headers"],
+    )
+
+    assert response.status_code == 403
+    assert response.json()["detail"] == "Admin privileges required"
+
+
+async def test_admin_can_delete_product(client, admin):
+    create_response = await client.post(
+        "/api/v1/products",
+        json={
+            "name": "USB Keyboard",
+            "price": "12000.00",
+            "stock_quantity": 20,
+        },
+        headers=admin["headers"],
+    )
+
+    product_id = create_response.json()["id"]
+
+    delete_response = await client.delete(
+        f"/api/v1/products/{product_id}",
+        headers=admin["headers"],
+    )
+
+    assert delete_response.status_code == 204
+
+    get_response = await client.get(f"/api/v1/products/{product_id}")
+
+    assert get_response.status_code == 404
+
+
+async def test_customer_cannot_delete_product(client, admin, customer):
+    create_response = await client.post(
+        "/api/v1/products",
+        json={
+            "name": "Bluetooth Speaker",
+            "price": "28000.00",
+            "stock_quantity": 8,
+        },
+        headers=admin["headers"],
+    )
+
+    product_id = create_response.json()["id"]
+
+    response = await client.delete(
+        f"/api/v1/products/{product_id}",
+        headers=customer["headers"],
+    )
+
+    assert response.status_code == 403
+    assert response.json()["detail"] == "Admin privileges required"

@@ -1,48 +1,120 @@
-import asyncio
-
 import pytest
-from fastapi.testclient import TestClient
+import pytest_asyncio
+
+from uuid import uuid4
+from httpx import AsyncClient, ASGITransport
 
 from main import app
 from app.database import Base, get_db
-from app.core.test_database import test_engine, get_test_db
-
-# Import models so SQLAlchemy registers their tables.
+from app.core.test_database import (
+    test_engine,
+    get_test_db,
+    TestSessionLocal,
+)
+from app.api.dependencies import get_current_admin
 from app.models.user import User
 from app.models.product import Product
 
 
-@pytest.fixture(scope="session", autouse=True)
-def setup_test_database():
-    async def create_tables():
-        async with test_engine.begin() as connection:
-            await connection.run_sync(Base.metadata.create_all)
-
-        await test_engine.dispose()
-
-    async def drop_tables():
-        async with test_engine.begin() as connection:
-            await connection.run_sync(Base.metadata.drop_all)
-
-        await test_engine.dispose()
-
-    asyncio.run(create_tables())
+@pytest_asyncio.fixture(autouse=True)
+async def setup_test_database():
+    async with test_engine.begin() as connection:
+        await connection.run_sync(Base.metadata.create_all)
 
     yield
 
-    asyncio.run(drop_tables())
+    async with test_engine.begin() as connection:
+        await connection.run_sync(Base.metadata.drop_all)
+
+    await test_engine.dispose()
 
 
-@pytest.fixture(autouse=True)
-def override_database():
+@pytest_asyncio.fixture
+async def client(setup_test_database):
     app.dependency_overrides[get_db] = get_test_db
 
-    yield
+    async with AsyncClient(
+        transport=ASGITransport(app=app),
+        base_url="http://test",
+    ) as test_client:
+        yield test_client
 
     app.dependency_overrides.clear()
 
 
-@pytest.fixture
-def client():
-    with TestClient(app) as test_client:
-        yield test_client
+@pytest_asyncio.fixture
+async def customer(client):
+    user_data = {
+        "username": f"customer_{uuid4().hex[:8]}",
+        "email": f"customer_{uuid4().hex[:8]}@example.com",
+        "password": "password123",
+    }
+
+    register_response = await client.post(
+        "/api/v1/users/register",
+        json=user_data,
+    )
+
+    assert register_response.status_code == 201
+
+    login_response = await client.post(
+        "/api/v1/users/login",
+        json={
+            "email": user_data["email"],
+            "password": user_data["password"],
+        },
+    )
+
+    assert login_response.status_code == 200
+
+    token = login_response.json()["access_token"]
+
+    return {
+        "user": register_response.json(),
+        "token": token,
+        "headers": {"Authorization": f"Bearer {token}"},
+    }
+
+
+@pytest_asyncio.fixture
+async def admin(client):
+    user_data = {
+        "username": f"admin_{uuid4().hex[:8]}",
+        "email": f"admin_{uuid4().hex[:8]}@example.com",
+        "password": "password123",
+    }
+
+    register_response = await client.post(
+        "/api/v1/users/register",
+        json=user_data,
+    )
+
+    assert register_response.status_code == 201
+
+    user = register_response.json()
+
+    # Promote the registered user to administrator.
+    async with TestSessionLocal() as session:
+        admin_user = await session.get(User, user["id"])
+
+        admin_user.is_admin = True
+
+        await session.commit()
+
+    login_response = await client.post(
+        "/api/v1/users/login",
+        json={
+            "email": user_data["email"],
+            "password": user_data["password"],
+        },
+    )
+
+    assert login_response.status_code == 200
+
+    token = login_response.json()["access_token"]
+
+    return {
+        "user": user,
+        "token": token,
+        "headers": {"Authorization": f"Bearer {token}"},
+    }

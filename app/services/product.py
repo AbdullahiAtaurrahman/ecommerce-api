@@ -14,7 +14,7 @@ class ProductService:
             name=product_data.name,
             description=product_data.description,
             price=product_data.price,
-            stock=product_data.stock_quantity,
+            stock_quantity=product_data.stock_quantity,
             created_by=user_id,
         )
 

@@ -15,7 +15,7 @@ def get_product_service(session: AsyncSession = Depends(get_db)):
     return ProductService(session)
 
 
-@router.post("", response_model=ProductResponse, status_code=status.HTTP_200_OK)
+@router.post("", response_model=ProductResponse, status_code=status.HTTP_201_CREATED)
 async def create_product(
     product_data: ProductCreate,
     service: ProductService = Depends(get_product_service),
