@@ -55,6 +55,7 @@ async def get_products(
         search=search,
         sort_by=sort_by,
         order=order,
+        active_only=True,
     )
 
 

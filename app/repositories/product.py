@@ -31,8 +31,11 @@ class ProductRepository:
         search: str | None = None,
         sort_by: str = "id",
         order: str = "desc",
+        active_only: bool = True,
     ):
         query = select(Product)
+        if active_only:
+            query = query.where(Product.is_active == True)
 
         if category_id is not None:
             query = query.where(Product.category_id == category_id)

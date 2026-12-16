@@ -374,3 +374,65 @@ async def test_search_products_case_insensitive(client, admin):
     assert response.status_code == 200
     assert len(response.json()) == 1
     assert response.json()[0]["name"] == "Gaming Laptop"
+
+
+async def test_inactive_products_are_hidden_from_public_listing(
+    client,
+    admin,
+):
+    product_response = await client.post(
+        "/api/v1/products",
+        json={
+            "name": "Discontinued Product",
+            "price": "1500.00",
+            "stock_quantity": 5,
+        },
+        headers=admin["headers"],
+    )
+
+    assert product_response.status_code == 201
+
+    product_id = product_response.json()["id"]
+
+    update_response = await client.patch(
+        f"/api/v1/products/{product_id}",
+        json={"is_active": False},
+        headers=admin["headers"],
+    )
+
+    assert update_response.status_code == 200
+
+    response = await client.get("/api/v1/products")
+
+    assert response.status_code == 200
+
+    product_ids = [product["id"] for product in response.json()]
+
+    assert product_id not in product_ids
+
+
+async def test_active_products_appear_in_public_listing(
+    client,
+    admin,
+):
+    product_response = await client.post(
+        "/api/v1/products",
+        json={
+            "name": "Available Product",
+            "price": "2500.00",
+            "stock_quantity": 10,
+        },
+        headers=admin["headers"],
+    )
+
+    assert product_response.status_code == 201
+
+    product_id = product_response.json()["id"]
+
+    response = await client.get("/api/v1/products")
+
+    assert response.status_code == 200
+
+    product_ids = [product["id"] for product in response.json()]
+
+    assert product_id in product_ids

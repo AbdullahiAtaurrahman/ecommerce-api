@@ -43,6 +43,7 @@ class ProductService:
         search: str | None = None,
         sort_by: str = "id",
         order: str = "desc",
+        active_only: bool = True,
     ):
         return await self.repository.get_all(
             skip=skip,
@@ -51,6 +52,7 @@ class ProductService:
             search=search,
             sort_by=sort_by,
             order=order,
+            active_only=active_only,
         )
 
     async def get_product_by_id(self, product_id: int):
