@@ -317,3 +317,60 @@ async def test_filter_products_by_nonexistent_category(client):
 
     assert response.status_code == 200
     assert response.json() == []
+
+
+async def test_search_products_by_name(client, admin):
+    products = [
+        {
+            "name": "Gaming Laptop",
+            "price": "500000.00",
+            "stock_quantity": 5,
+        },
+        {
+            "name": "Office Chair",
+            "price": "120000.00",
+            "stock_quantity": 10,
+        },
+        {
+            "name": "Laptop Bag",
+            "price": "25000.00",
+            "stock_quantity": 15,
+        },
+    ]
+
+    for product in products:
+        response = await client.post(
+            "/api/v1/products",
+            json=product,
+            headers=admin["headers"],
+        )
+        assert response.status_code == 201
+
+    response = await client.get("/api/v1/products?search=laptop")
+
+    assert response.status_code == 200
+
+    results = response.json()
+
+    assert len(results) == 2
+    assert all("laptop" in product["name"].lower() for product in results)
+
+
+async def test_search_products_case_insensitive(client, admin):
+    response = await client.post(
+        "/api/v1/products",
+        json={
+            "name": "Gaming Laptop",
+            "price": "500000.00",
+            "stock_quantity": 5,
+        },
+        headers=admin["headers"],
+    )
+
+    assert response.status_code == 201
+
+    response = await client.get("/api/v1/products?search=GAMING")
+
+    assert response.status_code == 200
+    assert len(response.json()) == 1
+    assert response.json()[0]["name"] == "Gaming Laptop"

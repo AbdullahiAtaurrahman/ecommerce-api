@@ -36,7 +36,7 @@ class ProductRepository:
             query = query.where(Product.category_id == category_id)
 
         if search:
-            query = query.where(Product.name.ilike(f"%{search}"))
+            query = query.where(Product.name.ilike(f"%{search}%"))
 
         query = query.order_by(Product.id.desc()).offset(skip).limit(limit)
 
