@@ -258,3 +258,62 @@ async def test_unauthenticated_user_cannot_create_product(client):
     )
 
     assert response.status_code == 401
+
+
+async def test_filter_products_by_category(client, admin):
+    # Create first category
+    electronics_response = await client.post(
+        "/api/v1/categories",
+        json={"name": "Electronics"},
+        headers=admin["headers"],
+    )
+
+    electronics_id = electronics_response.json()["id"]
+
+    # Create second category
+    fashion_response = await client.post(
+        "/api/v1/categories",
+        json={"name": "Fashion"},
+        headers=admin["headers"],
+    )
+
+    fashion_id = fashion_response.json()["id"]
+
+    # Create an electronics product
+    await client.post(
+        "/api/v1/products",
+        json={
+            "name": "Laptop",
+            "price": "500000.00",
+            "stock_quantity": 5,
+            "category_id": electronics_id,
+        },
+        headers=admin["headers"],
+    )
+
+    # Create a fashion product
+    await client.post(
+        "/api/v1/products",
+        json={
+            "name": "Sneakers",
+            "price": "45000.00",
+            "stock_quantity": 10,
+            "category_id": fashion_id,
+        },
+        headers=admin["headers"],
+    )
+
+    # Retrieve only electronics products
+    response = await client.get(f"/api/v1/products?category_id={electronics_id}")
+
+    assert response.status_code == 200
+    assert len(response.json()) == 1
+    assert response.json()[0]["name"] == "Laptop"
+    assert response.json()[0]["category_id"] == electronics_id
+
+
+async def test_filter_products_by_nonexistent_category(client):
+    response = await client.get("/api/v1/products?category_id=999999")
+
+    assert response.status_code == 200
+    assert response.json() == []

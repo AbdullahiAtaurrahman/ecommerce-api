@@ -36,10 +36,14 @@ class ProductService:
         return await self.repository.create(product)
 
     async def get_products(
-        self, skip: int = 0, limit: int = 20, category_id: int | None = None
+        self,
+        skip: int = 0,
+        limit: int = 20,
+        category_id: int | None = None,
+        search: str | None = None,
     ):
         return await self.repository.get_all(
-            skip=skip, limit=limit, category_id=category_id
+            skip=skip, limit=limit, category_id=category_id, search=search
         )
 
     async def get_product_by_id(self, product_id: int):

@@ -40,10 +40,13 @@ async def create_product(
 async def get_products(
     skip: int = 0,
     limit: int = 20,
-    category_id=category_id,
+    category_id: int | None = None,
+    search: str | None = None,
     service: ProductService = Depends(get_product_service),
 ):
-    return await service.get_products(skip=skip, limit=limit, category_id=category_id)
+    return await service.get_products(
+        skip=skip, limit=limit, category_id=category_id, search=search
+    )
 
 
 @router.get(
