@@ -9,10 +9,8 @@ from alembic import context
 
 from app.database import Base
 from app.core.config import settings
-from app.models import User
-from app.models.user import User
-from app.models.product import Product
-from app.models.category import Category
+
+from app.models import User, Product, Category, Cart, CartItem
 
 from sqlalchemy.ext.asyncio import async_engine_from_config
 from sqlalchemy import pool
