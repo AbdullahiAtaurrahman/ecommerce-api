@@ -29,6 +29,8 @@ class ProductRepository:
         limit: int = 20,
         category_id: int | None = None,
         search: str | None = None,
+        sort_by: str = "id",
+        order: str = "desc",
     ):
         query = select(Product)
 
@@ -38,7 +40,17 @@ class ProductRepository:
         if search:
             query = query.where(Product.name.ilike(f"%{search}%"))
 
-        query = query.order_by(Product.id.desc()).offset(skip).limit(limit)
+        if sort_by == "price":
+            sort_column = Product.price
+        else:
+            sort_column = Product.id
+
+        if order == "asc":
+            query = query.order_by(sort_column.asc())
+        else:
+            query = query.order_by(sort_column.desc())
+
+        query = query.offset(skip).limit(limit)
 
         result = await self.session.execute(query)
 

@@ -184,3 +184,59 @@ async def test_cannot_delete_category_with_products(client, admin):
     assert delete_response.json()["detail"] == (
         "Cannot delete a category that contains products"
     )
+
+
+async def test_sort_products_by_price_ascending(client, admin):
+    products = [
+        {"name": "Expensive Item", "price": "900.00", "stock_quantity": 1},
+        {"name": "Cheap Item", "price": "100.00", "stock_quantity": 1},
+        {"name": "Medium Item", "price": "500.00", "stock_quantity": 1},
+    ]
+
+    for product in products:
+        response = await client.post(
+            "/api/v1/products",
+            json=product,
+            headers=admin["headers"],
+        )
+        assert response.status_code == 201
+
+    response = await client.get("/api/v1/products?sort_by=price&order=asc")
+
+    assert response.status_code == 200
+
+    results = response.json()
+
+    assert [product["name"] for product in results] == [
+        "Cheap Item",
+        "Medium Item",
+        "Expensive Item",
+    ]
+
+
+async def test_sort_products_by_price_descending(client, admin):
+    products = [
+        {"name": "Cheap Item", "price": "100.00", "stock_quantity": 1},
+        {"name": "Expensive Item", "price": "900.00", "stock_quantity": 1},
+        {"name": "Medium Item", "price": "500.00", "stock_quantity": 1},
+    ]
+
+    for product in products:
+        response = await client.post(
+            "/api/v1/products",
+            json=product,
+            headers=admin["headers"],
+        )
+        assert response.status_code == 201
+
+    response = await client.get("/api/v1/products?sort_by=price&order=desc")
+
+    assert response.status_code == 200
+
+    results = response.json()
+
+    assert [product["name"] for product in results] == [
+        "Expensive Item",
+        "Medium Item",
+        "Cheap Item",
+    ]

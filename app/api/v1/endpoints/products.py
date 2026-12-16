@@ -1,6 +1,8 @@
 from fastapi import APIRouter, Depends, status, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from typing import Literal
+
 from app.database import get_db
 from app.models.user import User
 from app.services.product import ProductService
@@ -42,10 +44,17 @@ async def get_products(
     limit: int = 20,
     category_id: int | None = None,
     search: str | None = None,
+    sort_by: Literal["id", "price"] = "id",
+    order: Literal["asc", "desc"] = "desc",
     service: ProductService = Depends(get_product_service),
 ):
     return await service.get_products(
-        skip=skip, limit=limit, category_id=category_id, search=search
+        skip=skip,
+        limit=limit,
+        category_id=category_id,
+        search=search,
+        sort_by=sort_by,
+        order=order,
     )
 
 

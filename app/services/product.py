@@ -41,9 +41,16 @@ class ProductService:
         limit: int = 20,
         category_id: int | None = None,
         search: str | None = None,
+        sort_by: str = "id",
+        order: str = "desc",
     ):
         return await self.repository.get_all(
-            skip=skip, limit=limit, category_id=category_id, search=search
+            skip=skip,
+            limit=limit,
+            category_id=category_id,
+            search=search,
+            sort_by=sort_by,
+            order=order,
         )
 
     async def get_product_by_id(self, product_id: int):
