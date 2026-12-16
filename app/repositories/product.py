@@ -23,10 +23,15 @@ class ProductRepository:
 
         return result.scalar_one_or_none()
 
-    async def get_all(self, skip: int, limit: 20):
-        result = await self.session.execute(
-            select(Product).order_by(Product.id.desc()).offset(skip).limit(limit)
-        )
+    async def get_all(self, skip: int, limit: 20, category_id: int | None):
+        query = select(Product)
+
+        if category_id is not None:
+            query = query.where(Product.category_id == category_id)
+
+        query = query.order_by(Product.id.desc().offset(skip).limit(limit))
+
+        result = await self.session.execute(query)
         return result.scalars().all()
 
     async def update(self, product: Product):
