@@ -1,3 +1,6 @@
+import asyncio
+
+
 async def test_admin_can_increase_stock(client, admin):
     product_response = await client.post(
         "/api/v1/products",
@@ -135,3 +138,47 @@ async def test_zero_stock_quantity_is_rejected(client, admin):
     )
 
     assert response.status_code == 422
+
+
+async def test_concurrent_stock_decreases_do_not_oversell(
+    client,
+    admin,
+):
+    product_response = await client.post(
+        "/api/v1/products",
+        json={
+            "name": "Limited Stock Product",
+            "price": "5000.00",
+            "stock_quantity": 10,
+        },
+        headers=admin["headers"],
+    )
+
+    assert product_response.status_code == 201
+
+    product_id = product_response.json()["id"]
+
+    async def decrease_stock():
+        return await client.post(
+            f"/api/v1/inventory/{product_id}/decrease",
+            json={"quantity": 7},
+            headers=admin["headers"],
+        )
+
+    response_one, response_two = await asyncio.gather(
+        decrease_stock(),
+        decrease_stock(),
+    )
+
+    status_codes = [
+        response_one.status_code,
+        response_two.status_code,
+    ]
+
+    assert status_codes.count(200) == 1
+    assert status_codes.count(400) == 1
+
+    product = await client.get(f"/api/v1/products/{product_id}")
+
+    assert product.status_code == 200
+    assert product.json()["stock_quantity"] == 3

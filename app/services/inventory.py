@@ -12,7 +12,7 @@ class InventoryService:
         product_id: int,
         quantity: int,
     ):
-        product = await self.repository.get_by_id(product_id)
+        product = await self.repository.get_by_id_for_update(product_id)
 
         if product is None:
             return None
@@ -36,7 +36,7 @@ class InventoryService:
         product_id: int,
         quantity: int,
     ):
-        product = await self.repository.get_by_id(product_id)
+        product = await self.repository.get_by_id_for_update(product_id)
 
         if product is None:
             return None

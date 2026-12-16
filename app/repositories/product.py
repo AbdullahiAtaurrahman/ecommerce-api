@@ -23,6 +23,13 @@ class ProductRepository:
 
         return result.scalar_one_or_none()
 
+    async def get_by_id_for_update(self, product_id: int):
+        result = await self.session.execute(
+            select(Product).where(Product.id == product_id).with_for_update()
+        )
+
+        return result.scalar_one_or_none()
+
     async def get_all(
         self,
         skip: int = 0,
