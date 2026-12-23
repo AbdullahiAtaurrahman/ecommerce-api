@@ -17,8 +17,9 @@ class CartService:
             return cart
 
         new_cart = Cart(user_id=user_id)
+        await self.repository.create(new_cart)
 
-        return await self.repository.create(new_cart)
+        return await self.repository.get_by_user_id(user_id)
 
     async def add_item(
         self,
