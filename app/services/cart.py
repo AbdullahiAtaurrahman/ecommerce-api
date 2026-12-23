@@ -59,7 +59,9 @@ class CartService:
                 quantity=quantity,
             )
 
-            await self.repository.add_item(item)
+            cart.items.append(item)
+
+            await self.repository.update(item)
 
         return await self.repository.get_by_user_id(user_id)
 
