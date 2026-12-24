@@ -1,7 +1,7 @@
 from datetime import datetime
 from decimal import Decimal
 
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel, Field, ConfigDict, computed_field
 
 
 class CartItemCreate(BaseModel):
@@ -13,14 +13,6 @@ class CartItemUpdate(BaseModel):
     quantity: int = Field(gt=0)
 
 
-class CartItemResponse(BaseModel):
-    id: int
-    product_id: int
-    quantity: int
-
-    model_config = ConfigDict(from_attributes=True)
-
-
 class CartResponse(BaseModel):
     id: int
     user_id: int
@@ -30,6 +22,11 @@ class CartResponse(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
+    @computed_field
+    @property
+    def total(self) -> Decimal:
+        return sum((item.subtotal for item in self.items), Decimal("0.00"))
+
 
 class CartProductResponse(BaseModel):
     id: int
@@ -37,3 +34,17 @@ class CartProductResponse(BaseModel):
     price: Decimal
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class CartItemResponse(BaseModel):
+    id: int
+    product_id: int
+    quantity: int
+    product: CartProductResponse
+
+    model_config = ConfigDict(from_attributes=True)
+
+    @computed_field
+    @property
+    def subtotal(self) -> Decimal:
+        return self.product.price * self.quantity

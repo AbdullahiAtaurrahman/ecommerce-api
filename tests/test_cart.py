@@ -235,3 +235,68 @@ async def test_customer_cannot_remove_missing_cart_item(client, customer):
     )
 
     assert response.status_code == 404
+
+
+async def test_cart_item_subtotal(client, customer, admin):
+    product_response = await client.post(
+        "/api/v1/products",
+        json={
+            "name": "Keyboard",
+            "description": "Mechanical keyboard",
+            "price": "10.00",
+            "stock_quantity": 20,
+        },
+        headers=admin["headers"],
+    )
+
+    product_id = product_response.json()["id"]
+
+    response = await client.post(
+        "/api/v1/cart/items",
+        json={
+            "product_id": product_id,
+            "quantity": 2,
+        },
+        headers=customer["headers"],
+    )
+
+    assert response.status_code == 201
+    assert response.json()["items"][0]["subtotal"] == "20.00"
+
+
+async def test_cart_total(client, customer, admin):
+    products = [
+        {"name": "Mouse", "price": "10.00", "stock_quantity": 20},
+        {"name": "Monitor", "price": "15.00", "stock_quantity": 20},
+    ]
+
+    product_ids = []
+
+    for product in products:
+        response = await client.post(
+            "/api/v1/products",
+            json=product,
+            headers=admin["headers"],
+        )
+
+        product_ids.append(response.json()["id"])
+
+    quantities = [2, 3]
+
+    for product_id, quantity in zip(product_ids, quantities):
+        await client.post(
+            "/api/v1/cart/items",
+            json={
+                "product_id": product_id,
+                "quantity": quantity,
+            },
+            headers=customer["headers"],
+        )
+
+    response = await client.get(
+        "/api/v1/cart",
+        headers=customer["headers"],
+    )
+
+    assert response.status_code == 200
+    assert response.json()["total"] == "65.00"
