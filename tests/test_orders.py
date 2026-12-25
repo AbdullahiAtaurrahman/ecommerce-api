@@ -487,3 +487,133 @@ async def test_order_preserves_product_name_and_price_snapshot(client, customer,
     assert order_response.json()["items"][0]["product_name"] == "Mechanical Keyboard"
     assert order_response.json()["items"][0]["unit_price"] == "150.00"
     assert order_response.json()["total_amount"] == "300.00"
+
+
+async def test_customer_cannot_list_all_orders(client, customer):
+    response = await client.get(
+        "/api/v1/orders/",
+        headers=customer["headers"],
+    )
+
+    assert response.status_code == 403
+
+
+async def test_customer_cannot_view_orders_without_authentication(client):
+    response = await client.get("/api/v1/orders/my-orders")
+
+    assert response.status_code == 401
+
+
+async def test_checkout_creates_correct_order_items(client, customer, admin):
+    product_response = await client.post(
+        "/api/v1/products",
+        json={
+            "name": "Gaming Mouse",
+            "price": "80.00",
+            "stock_quantity": 10,
+        },
+        headers=admin["headers"],
+    )
+
+    product_id = product_response.json()["id"]
+
+    await client.post(
+        "/api/v1/cart/items",
+        json={"product_id": product_id, "quantity": 3},
+        headers=customer["headers"],
+    )
+
+    response = await client.post(
+        "/api/v1/orders/checkout",
+        headers=customer["headers"],
+    )
+
+    assert response.status_code == 201
+    assert len(response.json()["items"]) == 1
+    assert response.json()["items"][0]["product_name"] == "Gaming Mouse"
+    assert response.json()["items"][0]["quantity"] == 3
+    assert response.json()["items"][0]["unit_price"] == "80.00"
+    assert response.json()["items"][0]["subtotal"] == "240.00"
+
+
+async def test_checkout_with_multiple_products(client, customer, admin):
+    first_product = await client.post(
+        "/api/v1/products",
+        json={
+            "name": "Keyboard",
+            "price": "100.00",
+            "stock_quantity": 10,
+        },
+        headers=admin["headers"],
+    )
+
+    second_product = await client.post(
+        "/api/v1/products",
+        json={
+            "name": "Mouse",
+            "price": "50.00",
+            "stock_quantity": 10,
+        },
+        headers=admin["headers"],
+    )
+
+    await client.post(
+        "/api/v1/cart/items",
+        json={
+            "product_id": first_product.json()["id"],
+            "quantity": 2,
+        },
+        headers=customer["headers"],
+    )
+
+    await client.post(
+        "/api/v1/cart/items",
+        json={
+            "product_id": second_product.json()["id"],
+            "quantity": 3,
+        },
+        headers=customer["headers"],
+    )
+
+    response = await client.post(
+        "/api/v1/orders/checkout",
+        headers=customer["headers"],
+    )
+
+    assert response.status_code == 201
+    assert len(response.json()["items"]) == 2
+    assert response.json()["total_amount"] == "350.00"
+
+
+async def test_checkout_rejects_unavailable_product(client, customer, admin):
+    product_response = await client.post(
+        "/api/v1/products",
+        json={
+            "name": "Wireless Speaker",
+            "price": "120.00",
+            "stock_quantity": 10,
+        },
+        headers=admin["headers"],
+    )
+
+    product_id = product_response.json()["id"]
+
+    await client.post(
+        "/api/v1/cart/items",
+        json={"product_id": product_id, "quantity": 1},
+        headers=customer["headers"],
+    )
+
+    await client.patch(
+        f"/api/v1/products/{product_id}",
+        json={"is_active": False},
+        headers=admin["headers"],
+    )
+
+    response = await client.post(
+        "/api/v1/orders/checkout",
+        headers=customer["headers"],
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Product is unavailable"
