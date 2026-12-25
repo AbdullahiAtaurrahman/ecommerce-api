@@ -17,7 +17,7 @@ class OrderService:
     async def checkout(self, user_id: int):
         try:
             cart_result = await self.session.execute(
-                select(Cart).where(Cart.user_id == user_id)
+                select(Cart).where(Cart.user_id == user_id).with_for_update()
             )
             cart = cart_result.scalar_one_or_none()
 
@@ -25,10 +25,13 @@ class OrderService:
                 raise ValueError("Shopping cart not found")
 
             cart_items_result = await self.session.execute(
-                select(CartItem).where(CartItem.cart_id == cart.id)
+                select(CartItem).where(CartItem.cart_id == cart.id).with_for_update()
             )
 
-            cart_items = cart_items_result.scalars().all()
+            cart_items = sorted(
+                cart_items_result.scalars().all(),
+                key=lambda item: item.product_id,
+            )
 
             if not cart_items:
                 raise ValueError("Shopping cart is empty")
