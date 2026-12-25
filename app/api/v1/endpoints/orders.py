@@ -11,7 +11,7 @@ router = APIRouter()
 
 
 @router.post(
-    "/checkout", response_model=OrderResponse, status_code=status.HTTP_202_CREATED
+    "/checkout", response_model=OrderResponse, status_code=status.HTTP_201_CREATED
 )
 async def checkout(
     db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)

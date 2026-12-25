@@ -10,7 +10,7 @@ class OrderRepository:
         self.session = session
 
     async def create(self, order: Order):
-        self.session.add(Order)
+        self.session.add(order)
         await self.session.flush()
         return order
 

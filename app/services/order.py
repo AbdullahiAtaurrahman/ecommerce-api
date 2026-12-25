@@ -66,7 +66,7 @@ class OrderService:
 
                 order.items.append(order_item)
 
-                product.stock_quantity == cart_item.quantity
+                product.stock_quantity -= cart_item.quantity
 
             order.total_amount = total
 
@@ -78,7 +78,7 @@ class OrderService:
 
             return await self.repository.get_by_id(order.id)
 
-        except:
+        except Exception:
             await self.session.rollback()
             raise
 
