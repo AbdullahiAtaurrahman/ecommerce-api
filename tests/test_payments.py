@@ -1,0 +1,149 @@
+async def create_test_order(client, customer, admin):
+    product_response = await client.post(
+        "/api/v1/products",
+        json={
+            "name": "Test Product",
+            "price": "100.00",
+            "stock_quantity": 10,
+        },
+        headers=admin["headers"],
+    )
+
+    product_id = product_response.json()["id"]
+
+    await client.post(
+        "/api/v1/cart/items",
+        json={
+            "product_id": product_id,
+            "quantity": 2,
+        },
+        headers=customer["headers"],
+    )
+
+    order_response = await client.post(
+        "/api/v1/orders/checkout",
+        headers=customer["headers"],
+    )
+
+    return order_response.json()
+
+
+async def test_customer_can_initiate_payment(client, customer, admin):
+    order = await create_test_order(client, customer, admin)
+
+    response = await client.post(
+        "/api/v1/payments/",
+        json={
+            "order_id": order["id"],
+            "payment_method": "card",
+        },
+        headers=customer["headers"],
+    )
+
+    assert response.status_code == 201
+    assert response.json()["order_id"] == order["id"]
+    assert response.json()["status"] == "pending"
+    assert response.json()["payment_method"] == "card"
+
+
+async def test_payment_amount_matches_order_amount(client, customer, admin):
+    order = await create_test_order(client, customer, admin)
+
+    response = await client.post(
+        "/api/v1/payments/",
+        json={
+            "order_id": order["id"],
+            "payment_method": "bank_transfer",
+        },
+        headers=customer["headers"],
+    )
+
+    assert response.status_code == 201
+    assert response.json()["amount"] == "200.00"
+
+
+async def test_customer_can_view_own_payment(client, customer, admin):
+    order = await create_test_order(client, customer, admin)
+
+    payment_response = await client.post(
+        "/api/v1/payments/",
+        json={
+            "order_id": order["id"],
+            "payment_method": "card",
+        },
+        headers=customer["headers"],
+    )
+
+    payment_id = payment_response.json()["id"]
+
+    response = await client.get(
+        f"/api/v1/payments/{payment_id}",
+        headers=customer["headers"],
+    )
+
+    assert response.status_code == 200
+    assert response.json()["id"] == payment_id
+
+
+async def test_customer_cannot_pay_for_another_users_order(client, customer, admin):
+    order = await create_test_order(client, customer, admin)
+
+    second_user_response = await client.post(
+        "/api/v1/users/register",
+        json={
+            "username": "paymentcustomer",
+            "email": "paymentcustomer@example.com",
+            "password": "password123",
+        },
+    )
+
+    assert second_user_response.status_code == 201
+
+    login_response = await client.post(
+        "/api/v1/users/login",
+        json={
+            "email": "paymentcustomer@example.com",
+            "password": "password123",
+        },
+    )
+
+    second_user_headers = {
+        "Authorization": f"Bearer {login_response.json()['access_token']}"
+    }
+
+    response = await client.post(
+        "/api/v1/payments/",
+        json={
+            "order_id": order["id"],
+            "payment_method": "card",
+        },
+        headers=second_user_headers,
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == ("You cannot pay for another user's order")
+
+
+async def test_customer_cannot_initiate_duplicate_payment(client, customer, admin):
+    order = await create_test_order(client, customer, admin)
+
+    payment_data = {
+        "order_id": order["id"],
+        "payment_method": "card",
+    }
+
+    first_response = await client.post(
+        "/api/v1/payments/",
+        json=payment_data,
+        headers=customer["headers"],
+    )
+
+    second_response = await client.post(
+        "/api/v1/payments/",
+        json=payment_data,
+        headers=customer["headers"],
+    )
+
+    assert first_response.status_code == 201
+    assert second_response.status_code == 400
+    assert second_response.json()["detail"] == ("Payment already exists for this order")
