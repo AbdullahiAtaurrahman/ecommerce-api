@@ -84,3 +84,36 @@ class PaymentService:
         await self.session.commit()
 
         return await self.repository.get_by_id(payment_id)
+
+    async def confirm_payment(
+        self,
+        payment_id: int,
+        user_id: int,
+        successful: bool,
+    ):
+        try:
+            payment = await self.repository.get_by_id(payment_id)
+
+            if payment is None:
+                return None
+
+            order = await self.order_repository.get_by_id(payment.order_id)
+
+            if order is None or order.user_id != user_id:
+                raise ValueError("Payment not found")
+
+            if payment.status != "pending":
+                raise ValueError("Payment has already been processed")
+
+            payment.status = "successful" if successful else "failed"
+
+            if successful:
+                order.status = "processing"
+
+            await self.session.commit()
+
+            return await self.repository.get_by_id(payment_id)
+
+        except Exception:
+            await self.session.rollback()
+            raise

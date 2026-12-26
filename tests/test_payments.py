@@ -147,3 +147,237 @@ async def test_customer_cannot_initiate_duplicate_payment(client, customer, admi
     assert first_response.status_code == 201
     assert second_response.status_code == 400
     assert second_response.json()["detail"] == ("Payment already exists for this order")
+
+
+async def test_customer_can_confirm_successful_payment(client, customer, admin):
+    order = await create_test_order(client, customer, admin)
+
+    payment_response = await client.post(
+        "/api/v1/payments/",
+        json={
+            "order_id": order["id"],
+            "payment_method": "card",
+        },
+        headers=customer["headers"],
+    )
+
+    payment_id = payment_response.json()["id"]
+
+    response = await client.post(
+        f"/api/v1/payments/{payment_id}/confirm?successful=true",
+        headers=customer["headers"],
+    )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "successful"
+
+
+async def test_customer_can_confirm_failed_payment(client, customer, admin):
+    order = await create_test_order(client, customer, admin)
+
+    payment_response = await client.post(
+        "/api/v1/payments/",
+        json={
+            "order_id": order["id"],
+            "payment_method": "card",
+        },
+        headers=customer["headers"],
+    )
+
+    payment_id = payment_response.json()["id"]
+
+    response = await client.post(
+        f"/api/v1/payments/{payment_id}/confirm?successful=false",
+        headers=customer["headers"],
+    )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "failed"
+
+
+async def test_customer_cannot_confirm_another_users_payment(client, customer, admin):
+    order = await create_test_order(client, customer, admin)
+
+    payment_response = await client.post(
+        "/api/v1/payments/",
+        json={
+            "order_id": order["id"],
+            "payment_method": "card",
+        },
+        headers=customer["headers"],
+    )
+
+    payment_id = payment_response.json()["id"]
+
+    second_user_response = await client.post(
+        "/api/v1/users/register",
+        json={
+            "username": "anothercustomer",
+            "email": "anothercustomer@example.com",
+            "password": "password123",
+        },
+    )
+
+    login_response = await client.post(
+        "/api/v1/users/login",
+        json={
+            "email": "anothercustomer@example.com",
+            "password": "password123",
+        },
+    )
+
+    second_user_headers = {
+        "Authorization": f"Bearer {login_response.json()['access_token']}"
+    }
+
+    response = await client.post(
+        f"/api/v1/payments/{payment_id}/confirm?successful=true",
+        headers=second_user_headers,
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Payment not found"
+
+
+async def test_customer_cannot_confirm_payment_twice(client, customer, admin):
+    order = await create_test_order(client, customer, admin)
+
+    payment_response = await client.post(
+        "/api/v1/payments/",
+        json={
+            "order_id": order["id"],
+            "payment_method": "card",
+        },
+        headers=customer["headers"],
+    )
+
+    payment_id = payment_response.json()["id"]
+
+    first_response = await client.post(
+        f"/api/v1/payments/{payment_id}/confirm?successful=true",
+        headers=customer["headers"],
+    )
+
+    second_response = await client.post(
+        f"/api/v1/payments/{payment_id}/confirm?successful=false",
+        headers=customer["headers"],
+    )
+
+    assert first_response.status_code == 200
+    assert second_response.status_code == 400
+    assert second_response.json()["detail"] == ("Payment has already been processed")
+
+
+async def test_unauthenticated_user_cannot_confirm_payment(client, customer, admin):
+    order = await create_test_order(client, customer, admin)
+
+    payment_response = await client.post(
+        "/api/v1/payments/",
+        json={
+            "order_id": order["id"],
+            "payment_method": "card",
+        },
+        headers=customer["headers"],
+    )
+
+    payment_id = payment_response.json()["id"]
+
+    response = await client.post(
+        f"/api/v1/payments/{payment_id}/confirm?successful=true"
+    )
+
+    assert response.status_code == 401
+
+
+async def test_successful_payment_moves_order_to_processing(client, customer, admin):
+    order = await create_test_order(client, customer, admin)
+
+    payment_response = await client.post(
+        "/api/v1/payments/",
+        json={
+            "order_id": order["id"],
+            "payment_method": "card",
+        },
+        headers=customer["headers"],
+    )
+
+    payment_id = payment_response.json()["id"]
+
+    response = await client.post(
+        f"/api/v1/payments/{payment_id}/confirm?successful=true",
+        headers=customer["headers"],
+    )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "successful"
+
+    order_response = await client.get(
+        f"/api/v1/orders/{order['id']}",
+        headers=customer["headers"],
+    )
+
+    assert order_response.status_code == 200
+    assert order_response.json()["status"] == "processing"
+
+
+async def test_failed_payment_keeps_order_pending(client, customer, admin):
+    order = await create_test_order(client, customer, admin)
+
+    payment_response = await client.post(
+        "/api/v1/payments/",
+        json={
+            "order_id": order["id"],
+            "payment_method": "card",
+        },
+        headers=customer["headers"],
+    )
+
+    payment_id = payment_response.json()["id"]
+
+    response = await client.post(
+        f"/api/v1/payments/{payment_id}/confirm?successful=false",
+        headers=customer["headers"],
+    )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "failed"
+
+    order_response = await client.get(
+        f"/api/v1/orders/{order['id']}",
+        headers=customer["headers"],
+    )
+
+    assert order_response.status_code == 200
+    assert order_response.json()["status"] == "pending"
+
+
+async def test_successful_payment_does_not_change_other_orders(client, customer, admin):
+    first_order = await create_test_order(client, customer, admin)
+
+    payment_response = await client.post(
+        "/api/v1/payments/",
+        json={
+            "order_id": first_order["id"],
+            "payment_method": "card",
+        },
+        headers=customer["headers"],
+    )
+
+    payment_id = payment_response.json()["id"]
+
+    second_order = await create_test_order(client, customer, admin)
+
+    response = await client.post(
+        f"/api/v1/payments/{payment_id}/confirm?successful=true",
+        headers=customer["headers"],
+    )
+
+    assert response.status_code == 200
+
+    second_order_response = await client.get(
+        f"/api/v1/orders/{second_order['id']}",
+        headers=customer["headers"],
+    )
+
+    assert second_order_response.status_code == 200
+    assert second_order_response.json()["status"] == "pending"

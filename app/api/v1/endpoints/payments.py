@@ -100,3 +100,37 @@ async def update_payment_status(
         )
 
     return payment
+
+
+@router.post(
+    "/{payment_id}/confirm",
+    response_model=PaymentResponse,
+)
+async def confirm_payment(
+    payment_id: int,
+    successful: bool,
+    session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    service = PaymentService(session)
+
+    try:
+        payment = await service.confirm_payment(
+            payment_id=payment_id,
+            user_id=current_user.id,
+            successful=successful,
+        )
+
+        if payment is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Payment not found",
+            )
+
+        return payment
+
+    except ValueError as error:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(error),
+        )
