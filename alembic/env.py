@@ -19,6 +19,7 @@ from app.models import (
     Order,
     OrderItem,
     Payment,
+    Review,
 )
 
 from sqlalchemy.ext.asyncio import async_engine_from_config

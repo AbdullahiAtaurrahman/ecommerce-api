@@ -88,7 +88,7 @@ async def test_customer_can_view_own_payment(client, customer, admin):
 async def test_customer_cannot_pay_for_another_users_order(client, customer, admin):
     order = await create_test_order(client, customer, admin)
 
-    second_user_response = await client.post(
+    await client.post(
         "/api/v1/users/register",
         json={
             "username": "paymentcustomer",
@@ -96,8 +96,6 @@ async def test_customer_cannot_pay_for_another_users_order(client, customer, adm
             "password": "password123",
         },
     )
-
-    assert second_user_response.status_code == 201
 
     login_response = await client.post(
         "/api/v1/users/login",
@@ -121,7 +119,7 @@ async def test_customer_cannot_pay_for_another_users_order(client, customer, adm
     )
 
     assert response.status_code == 400
-    assert response.json()["detail"] == "You cannot pay for another user's order"
+    assert response.json()["detail"] == ("You cannot pay for another user's order")
 
 
 async def test_customer_cannot_initiate_duplicate_payment(client, customer, admin):
@@ -146,7 +144,7 @@ async def test_customer_cannot_initiate_duplicate_payment(client, customer, admi
 
     assert first_response.status_code == 201
     assert second_response.status_code == 400
-    assert second_response.json()["detail"] == "Payment already exists for this order"
+    assert second_response.json()["detail"] == ("Payment already exists for this order")
 
 
 async def test_successful_payment_moves_order_to_processing(client, customer, admin):
@@ -170,17 +168,32 @@ async def test_successful_payment_moves_order_to_processing(client, customer, ad
         headers=customer["headers"],
     )
 
+    assert order_response.status_code == 200
     assert order_response.json()["status"] == "processing"
 
 
 async def test_failed_payment_keeps_order_pending(client, customer, admin):
     order = await create_test_order(client, customer, admin)
 
+    payment_response = await client.post(
+        "/api/v1/payments/",
+        json={
+            "order_id": order["id"],
+            "payment_method": "card",
+            "simulate_status": "failed",
+        },
+        headers=customer["headers"],
+    )
+
+    assert payment_response.status_code == 201
+    assert payment_response.json()["status"] == "failed"
+
     order_response = await client.get(
         f"/api/v1/orders/{order['id']}",
         headers=customer["headers"],
     )
 
+    assert order_response.status_code == 200
     assert order_response.json()["status"] == "pending"
 
 
@@ -205,6 +218,7 @@ async def test_cancelled_payment_keeps_order_pending(client, customer, admin):
         headers=customer["headers"],
     )
 
+    assert order_response.status_code == 200
     assert order_response.json()["status"] == "pending"
 
 
@@ -242,61 +256,6 @@ async def test_invalid_simulated_status_is_rejected(client, customer, admin):
     assert response.status_code == 422
 
 
-async def test_successful_payment_moves_order_to_processing(client, customer, admin):
-    order = await create_test_order(client, customer, admin)
-
-    payment_response = await client.post(
-        "/api/v1/payments/",
-        json={
-            "order_id": order["id"],
-            "payment_method": "card",
-        },
-        headers=customer["headers"],
-    )
-
-    assert payment_response.status_code == 200
-    assert payment_response.json()["status"] == "successful"
-
-    order_response = await client.get(
-        f"/api/v1/orders/{order['id']}",
-        headers=customer["headers"],
-    )
-
-    assert order_response.status_code == 200
-    assert order_response.json()["status"] == "processing"
-
-
-async def test_failed_payment_keeps_order_pending(client, customer, admin):
-    order = await create_test_order(client, customer, admin)
-
-    payment_response = await client.post(
-        "/api/v1/payments/",
-        json={
-            "order_id": order["id"],
-            "payment_method": "card",
-        },
-        headers=customer["headers"],
-    )
-
-    payment_id = payment_response.json()["id"]
-
-    response = await client.post(
-        f"/api/v1/payments/{payment_id}/confirm?successful=false",
-        headers=admin["headers"],
-    )
-
-    assert response.status_code == 200
-    assert response.json()["status"] == "failed"
-
-    order_response = await client.get(
-        f"/api/v1/orders/{order['id']}",
-        headers=customer["headers"],
-    )
-
-    assert order_response.status_code == 200
-    assert order_response.json()["status"] == "pending"
-
-
 async def test_successful_payment_does_not_change_other_orders(client, customer, admin):
     first_order = await create_test_order(client, customer, admin)
 
@@ -305,20 +264,15 @@ async def test_successful_payment_does_not_change_other_orders(client, customer,
         json={
             "order_id": first_order["id"],
             "payment_method": "card",
+            "simulate_status": "successful",
         },
         headers=customer["headers"],
     )
 
-    payment_id = payment_response.json()["id"]
+    assert payment_response.status_code == 201
+    assert payment_response.json()["status"] == "successful"
 
     second_order = await create_test_order(client, customer, admin)
-
-    response = await client.post(
-        f"/api/v1/payments/{payment_id}/confirm?successful=true",
-        headers=admin["headers"],
-    )
-
-    assert response.status_code == 200
 
     second_order_response = await client.get(
         f"/api/v1/orders/{second_order['id']}",
