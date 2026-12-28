@@ -11,6 +11,10 @@ class PaymentCreate(BaseModel):
         max_length=50,
     )
 
+    simulate_status: str = Field(
+        default="successful", pattern="^(successful|failed|cancelled)"
+    )
+
 
 class PaymentResponse(BaseModel):
     id: int

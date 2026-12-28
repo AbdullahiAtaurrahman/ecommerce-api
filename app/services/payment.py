@@ -6,18 +6,22 @@ from app.models.payment import Payment
 from app.repositories.payment import PaymentRepository
 from app.repositories.order import OrderRepository
 
+from app.gateways.mock_payment import MockPaymentGateway
+
 
 class PaymentService:
     def __init__(self, session: AsyncSession):
         self.session = session
         self.repository = PaymentRepository(session)
         self.order_repository = OrderRepository(session)
+        self.gateway = MockPaymentGateway()
 
     async def initiate_payment(
         self,
         order_id: int,
         user_id: int,
         payment_method: str,
+        simulate_status: str = "successful",
     ):
         try:
             order = await self.order_repository.get_by_id(order_id)
@@ -28,7 +32,7 @@ class PaymentService:
             if order.user_id != user_id:
                 raise ValueError("You cannot pay for another user's order")
 
-            if order.status == "pending":
+            if order.status != "pending":
                 raise ValueError("Only pending orders can be paid for")
 
             existing_payment = await self.repository.get_by_order_id(order_id)
@@ -36,13 +40,22 @@ class PaymentService:
             if existing_payment:
                 raise ValueError("Payment already exists for this order")
 
+            gateway_result = await self.gateway.process_payment(
+                amount=order.total_amount,
+                payment_method=payment_method,
+                simulate_status=simulate_status,
+            )
+
             payment = Payment(
                 order_id=order.id,
                 amount=order.total_amount,
                 payment_method=payment_method,
-                status="pending",
-                transaction_reference=str(uuid.uuid4()),
+                status=gateway_result["status"],
+                transaction_reference=gateway_result["transaction_reference"],
             )
+
+            if gateway_result["status"] == "successful":
+                order.status = "processing"
 
             await self.repository.create(payment)
             await self.session.commit()
@@ -96,16 +109,13 @@ class PaymentService:
             if payment is None:
                 return None
 
-            order = await self.order_repository.get_by_id(payment.order_id)
-
-            if order is None:
-                raise ValueError("Order not found")
-
-            if order.status != "pending":
-                raise ValueError("Only pending orders can receive payment confirmation")
-
             if payment.status != "pending":
                 raise ValueError("Payment has already been processed")
+            order = await self.order_repository.get_by_id(payment.order_id)
+            if order is None:
+                raise ValueError("Order not found")
+            if order.status != "pending":
+                raise ValueError("Only pending orders can receive payment confirmation")
 
             payment.status = "successful" if successful else "failed"
 

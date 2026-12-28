@@ -40,6 +40,9 @@ async def test_customer_can_initiate_payment(client, customer, admin):
         headers=customer["headers"],
     )
 
+    print("ORDER STATUS:", order["status"])
+    print("PAYMENT RESPONSE:", response.json())
+
     assert response.status_code == 201
     assert response.json()["order_id"] == order["id"]
     assert response.json()["status"] == "pending"
