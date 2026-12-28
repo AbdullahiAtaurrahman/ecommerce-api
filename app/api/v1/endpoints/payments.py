@@ -110,14 +110,13 @@ async def confirm_payment(
     payment_id: int,
     successful: bool,
     session: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_admin: User = Depends(get_current_admin),
 ):
     service = PaymentService(session)
 
     try:
         payment = await service.confirm_payment(
             payment_id=payment_id,
-            user_id=current_user.id,
             successful=successful,
         )
 

@@ -88,7 +88,6 @@ class PaymentService:
     async def confirm_payment(
         self,
         payment_id: int,
-        user_id: int,
         successful: bool,
     ):
         try:
@@ -99,8 +98,8 @@ class PaymentService:
 
             order = await self.order_repository.get_by_id(payment.order_id)
 
-            if order is None or order.user_id != user_id:
-                raise ValueError("Payment not found")
+            if order is None:
+                raise ValueError("Order not found")
 
             if payment.status != "pending":
                 raise ValueError("Payment has already been processed")
