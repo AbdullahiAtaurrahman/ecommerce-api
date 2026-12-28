@@ -32,13 +32,13 @@ class PaymentService:
             if order.user_id != user_id:
                 raise ValueError("You cannot pay for another user's order")
 
-            if order.status != "pending":
-                raise ValueError("Only pending orders can be paid for")
-
             existing_payment = await self.repository.get_by_order_id(order_id)
 
             if existing_payment:
                 raise ValueError("Payment already exists for this order")
+
+            if order.status != "pending":
+                raise ValueError("Only pending orders can be paid for")
 
             gateway_result = await self.gateway.process_payment(
                 amount=order.total_amount,
@@ -97,35 +97,3 @@ class PaymentService:
         await self.session.commit()
 
         return await self.repository.get_by_id(payment_id)
-
-    async def confirm_payment(
-        self,
-        payment_id: int,
-        successful: bool,
-    ):
-        try:
-            payment = await self.repository.get_by_id(payment_id)
-
-            if payment is None:
-                return None
-
-            if payment.status != "pending":
-                raise ValueError("Payment has already been processed")
-            order = await self.order_repository.get_by_id(payment.order_id)
-            if order is None:
-                raise ValueError("Order not found")
-            if order.status != "pending":
-                raise ValueError("Only pending orders can receive payment confirmation")
-
-            payment.status = "successful" if successful else "failed"
-
-            if successful:
-                order.status = "processing"
-
-            await self.session.commit()
-
-            return await self.repository.get_by_id(payment_id)
-
-        except Exception:
-            await self.session.rollback()
-            raise
