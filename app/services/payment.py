@@ -28,8 +28,8 @@ class PaymentService:
             if order.user_id != user_id:
                 raise ValueError("You cannot pay for another user's order")
 
-            if order.status == "cancelled":
-                raise ValueError("Cannot pay for a cancelled order")
+            if order.status == "pending":
+                raise ValueError("Only pending orders can be paid for")
 
             existing_payment = await self.repository.get_by_order_id(order_id)
 
@@ -100,6 +100,9 @@ class PaymentService:
 
             if order is None:
                 raise ValueError("Order not found")
+
+            if order.status != "pending":
+                raise ValueError("Only pending orders can receive payment confirmation")
 
             if payment.status != "pending":
                 raise ValueError("Payment has already been processed")

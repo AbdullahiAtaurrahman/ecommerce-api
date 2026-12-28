@@ -76,32 +76,6 @@ async def get_all_payments(
     return await service.get_all_payments()
 
 
-@router.patch(
-    "/{payment_id}/status",
-    response_model=PaymentResponse,
-)
-async def update_payment_status(
-    payment_id: int,
-    payment_data: PaymentStatusUpdate,
-    session: AsyncSession = Depends(get_db),
-    current_admin: User = Depends(get_current_admin),
-):
-    service = PaymentService(session)
-
-    payment = await service.update_payment_status(
-        payment_id=payment_id,
-        status=payment_data.status,
-    )
-
-    if payment is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Payment not found",
-        )
-
-    return payment
-
-
 @router.post(
     "/{payment_id}/confirm",
     response_model=PaymentResponse,
