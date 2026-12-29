@@ -7,6 +7,7 @@ from app.api.v1.endpoints import inventory
 from app.api.v1.endpoints import cart
 from app.api.v1.endpoints import orders
 from app.api.v1.endpoints import payments
+from app.api.v1.endpoints import reviews
 
 app = FastAPI(
     title="E-commerce API",
@@ -56,6 +57,12 @@ app.include_router(
     payments.router,
     prefix="/api/v1/payments",
     tags=["Payments"],
+)
+
+app.include_router(
+    reviews.router,
+    prefix="/api/v1/reviews",
+    tags=["Reviews"],
 )
 
 
