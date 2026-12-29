@@ -42,13 +42,15 @@ class ReviewService:
 
         return await self.repository.create(review)
 
-    async def get_product_reviews(self, product_id: int):
+    async def get_product_reviews(
+        self, product_id: int, skip: int = 0, limit: int = 20
+    ):
         product = await self.product_repository.get_by_id(product_id)
 
         if not product or not product.is_active:
             raise ValueError("Product not found")
 
-        return await self.repository.get_by_product(product_id)
+        return await self.repository.get_by_product(product_id, skip=skip, limit=limit)
 
     async def update_review(
         self,

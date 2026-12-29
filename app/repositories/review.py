@@ -33,11 +33,13 @@ class ReviewRepository:
 
         return result.scalar_one_or_none()
 
-    async def get_by_product(self, product_id: int):
+    async def get_by_product(self, product_id: int, skip: int = 0, limit: int = 20):
         result = await self.session.execute(
             select(Review)
             .where(Review.product_id == product_id)
             .order_by(Review.created_at.desc())
+            .offset(skip)
+            .limit(limit)
         )
 
         return result.scalars().all()

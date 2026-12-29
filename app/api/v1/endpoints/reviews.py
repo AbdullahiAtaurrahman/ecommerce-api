@@ -1,4 +1,4 @@
-from fastapi import APIRouter, status, HTTPException, Depends, Response
+from fastapi import APIRouter, status, HTTPException, Depends, Response, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
@@ -47,11 +47,16 @@ async def create_review(
 
 
 @router.get("/product/{product_id}")
-async def get_product_reviews(product_id: int, session: AsyncSession = Depends(get_db)):
+async def get_product_reviews(
+    product_id: int,
+    skip: int = Query(default=0, ge=0),
+    limit: int = Query(default=20, ge=1, le=100),
+    session: AsyncSession = Depends(get_db),
+):
     service = ReviewService(session)
 
     try:
-        return await service.get_product_reviews(product_id)
+        return await service.get_product_reviews(product_id, skip=skip, limit=limit)
 
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))

@@ -436,3 +436,69 @@ async def test_active_products_appear_in_public_listing(
     product_ids = [product["id"] for product in response.json()]
 
     assert product_id in product_ids
+
+
+async def test_product_detail_includes_rating_stats(
+    client,
+    admin,
+):
+    response = await client.post(
+        "/api/v1/products",
+        json={
+            "name": "Rating Test Product",
+            "price": "150.00",
+            "stock_quantity": 10,
+        },
+        headers=admin["headers"],
+    )
+
+    product_id = response.json()["id"]
+
+    response = await client.get(f"/api/v1/products/{product_id}")
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["average_rating"] == 0.0
+    assert data["total_reviews"] == 0
+    assert data["rating_distribution"] == {
+        "1": 0,
+        "2": 0,
+        "3": 0,
+        "4": 0,
+        "5": 0,
+    }
+
+
+async def test_product_listing_includes_rating_stats(
+    client,
+    admin,
+):
+    response = await client.post(
+        "/api/v1/products",
+        json={
+            "name": "Listing Test Product",
+            "price": "200.00",
+            "stock_quantity": 5,
+        },
+        headers=admin["headers"],
+    )
+
+    product_id = response.json()["id"]
+
+    response = await client.get("/api/v1/products")
+
+    assert response.status_code == 200
+
+    product = next(item for item in response.json() if item["id"] == product_id)
+
+    assert product["average_rating"] == 0.0
+    assert product["total_reviews"] == 0
+    assert product["rating_distribution"] == {
+        "1": 0,
+        "2": 0,
+        "3": 0,
+        "4": 0,
+        "5": 0,
+    }
