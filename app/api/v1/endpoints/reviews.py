@@ -1,53 +1,88 @@
-from sqlalchemy import select
-
+from fastapi import APIRouter, status, HTTPException, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.review import Review
+from app.database import get_db
+from app.api.dependencies import get_current_admin, get_current_user
+
+from app.models.user import User
+from app.schemas.review import ReviewCreate, ReviewUpdate, ReviewResponse
+
+from app.services.review import ReviewService
+
+router = APIRouter()
 
 
-class ReviewRepository:
-    def __init__(self, session: AsyncSession):
-        self.session = session
+@router.post("/", response_model=ReviewResponse, status_code=status.HTTP_201_CREATED)
+async def create_review(
+    payload: ReviewCreate,
+    session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    service = ReviewService(session)
 
-    async def create(self, review: Review):
-
-        self.session.add(review)
-        await self.session.commit()
-        await self.session.refresh(review)
-
-        return review
-
-    async def get_by_id(self, review_id: int):
-        result = await self.session.execute(
-            select(Review).where(Review.id == review_id)
+    try:
+        return await service.create_review(
+            user_id=current_user.id,
+            product_id=payload.product_id,
+            rating=payload.rating,
+            comment=payload.comment,
         )
-        return result.scalar_one_or_none()
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, setail=str(exc))
 
-    async def get_by_user_and_product(self, user_id: int, product_id: int):
-        result = await self.session.execute(
-            select(Review).where(
-                Review.user_id == user_id,
-                Review.product_id == product_id,
-            )
+
+@router.get("/product/{product_id}")
+async def get_product_reviews(product_id: int, session: AsyncSession = Depends(get_db)):
+    service = ReviewService(session)
+
+    try:
+        return await service.get_product_reviews(product_id)
+
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
+
+
+@router.patch("/{review_id}")
+async def update_review(
+    review_id: int,
+    payload: ReviewUpdate,
+    session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    service = ReviewService(session)
+
+    review = await service.update_review(
+        review_id=review_id,
+        user_id=current_user.id,
+        rating=payload.rating,
+        comment=payload.comment,
+    )
+
+    if not review:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Review not found"
         )
 
-        return result.scalar_one_or_none()
+    return review
 
-    async def get_by_product(self, product_id: int):
-        result = await self.session.execute(
-            select(Review)
-            .where(Review.product_id == product_id)
-            .order_by(Review.created_at.desc())
+
+@router.delete("/{review_id}")
+async def delete_review(
+    review_id: int,
+    session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    service = ReviewService(session)
+
+    try:
+        deleted = await service.delete_review(
+            review_id=review_id, user_id=current_user.id
         )
 
-        return result.scalars().all()
+    except PermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc))
 
-    async def update(self, review: Review):
-        await self.session.commit()
-        await self.session.refresh(review)
-
-        return review
-
-    async def delete(self, review: Review):
-        await self.session.delete(review)
-        await self.session.commit()
+    if not deleted:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Review not found"
+        )
