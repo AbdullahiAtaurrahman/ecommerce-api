@@ -2,6 +2,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.repositories.product import ProductRepository
 from app.repositories.category import CategoryRepository
+from app.repositories.review import ReviewRepository
 from app.models.product import Product
 from app.schemas.product import ProductUpdate, ProductCreate
 
@@ -10,6 +11,7 @@ class ProductService:
     def __init__(self, session: AsyncSession):
         self.repository = ProductRepository(session)
         self.category_repository = CategoryRepository(session)
+        self.review_repository = ReviewRepository(session)
 
     async def create_product(
         self,
@@ -35,6 +37,35 @@ class ProductService:
 
         return await self.repository.create(product)
 
+    async def attach_rating_stats(self, products):
+        product_ids = [product.id for product in products]
+
+        rating_stats = await self.review_repository.get_rating_stats_for_products(
+            product_ids
+        )
+
+        for product in products:
+            stats = rating_stats.get(
+                product.id,
+                {
+                    "average_rating": 0.0,
+                    "total_reviews": 0,
+                    "rating_distribution": {
+                        "1": 0,
+                        "2": 0,
+                        "3": 0,
+                        "4": 0,
+                        "5": 0,
+                    },
+                },
+            )
+
+            product.average_rating = stats["average_rating"]
+            product.total_reviews = stats["total_reviews"]
+            product.rating_distribution = stats["rating_distribution"]
+
+        return products
+
     async def get_products(
         self,
         skip: int = 0,
@@ -45,7 +76,7 @@ class ProductService:
         order: str = "desc",
         active_only: bool = True,
     ):
-        return await self.repository.get_all(
+        products = await self.repository.get_all(
             skip=skip,
             limit=limit,
             category_id=category_id,
@@ -55,8 +86,17 @@ class ProductService:
             active_only=active_only,
         )
 
+        return await self.attach_rating_stats(products)
+
     async def get_product_by_id(self, product_id: int):
-        return await self.repository.get_by_id(product_id)
+        product = await self.repository.get_by_id(product_id)
+
+        if product is None:
+            return None
+
+        products = await self.attach_rating_stats([product])
+
+        return products[0]
 
     async def update_product(
         self,

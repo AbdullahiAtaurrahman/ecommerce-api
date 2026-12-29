@@ -108,3 +108,19 @@ async def delete_review(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Review not found"
         )
+
+
+@router.get("/product/{product_id}/stats")
+async def get_product_rating_stats(
+    product_id: int,
+    db: AsyncSession = Depends(get_db),
+):
+    service = ReviewService(db)
+
+    try:
+        return await service.get_product_rating_stats(product_id)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        ) from exc

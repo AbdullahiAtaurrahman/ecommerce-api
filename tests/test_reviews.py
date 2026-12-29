@@ -297,3 +297,116 @@ async def test_customer_cannot_delete_another_customers_review(client, customer,
     )
 
     assert response.status_code == 403
+
+
+async def test_customer_can_get_product_rating_stats(client, customer, admin):
+    product_id = await create_purchased_product(client, customer, admin)
+
+    # Create a second customer and purchase the same product
+    second_customer = await create_second_customer(client)
+
+    cart_response = await client.post(
+        "/api/v1/cart/items",
+        json={"product_id": product_id, "quantity": 1},
+        headers=second_customer["headers"],
+    )
+
+    assert cart_response.status_code == 201, cart_response.json()
+
+    checkout_response = await client.post(
+        "/api/v1/orders/checkout",
+        headers=second_customer["headers"],
+    )
+    assert checkout_response.status_code == 201
+
+    # Move the second customer's order to processing
+    order_id = checkout_response.json()["id"]
+
+    status_response = await client.patch(
+        f"/api/v1/orders/{order_id}/status",
+        json={"status": "processing"},
+        headers=admin["headers"],
+    )
+    assert status_response.status_code == 200, status_response.json()
+
+    # Create first review
+    first_review = await client.post(
+        "/api/v1/reviews/",
+        json={"product_id": product_id, "rating": 5},
+        headers=customer["headers"],
+    )
+
+    assert first_review.status_code == 201
+
+    # Create second review
+    second_review = await client.post(
+        "/api/v1/reviews/",
+        json={"product_id": product_id, "rating": 3},
+        headers=second_customer["headers"],
+    )
+
+    # assert second_review.status_code == 201
+    assert second_review.status_code == 201, second_review.json()
+    response = await client.get(f"/api/v1/reviews/product/{product_id}/stats")
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["average_rating"] == 4.0
+    assert data["total_reviews"] == 2
+
+    assert data["rating_distribution"] == {
+        "1": 0,
+        "2": 0,
+        "3": 1,
+        "4": 0,
+        "5": 1,
+    }
+
+
+async def test_product_rating_stats_without_reviews(client, admin):
+    product_response = await client.post(
+        "/api/v1/products",
+        json={
+            "name": "Product Without Reviews",
+            "price": "50.00",
+            "stock_quantity": 10,
+        },
+        headers=admin["headers"],
+    )
+
+    product_id = product_response.json()["id"]
+
+    response = await client.get(f"/api/v1/reviews/product/{product_id}/stats")
+
+    assert response.status_code == 200
+    assert response.json()["average_rating"] == 0.0
+    assert response.json()["total_reviews"] == 0
+    assert response.json()["rating_distribution"] == {
+        "1": 0,
+        "2": 0,
+        "3": 0,
+        "4": 0,
+        "5": 0,
+    }
+
+
+async def test_product_rating_stats_for_nonexistent_product(client):
+    response = await client.get("/api/v1/reviews/product/999999/stats")
+
+    assert response.status_code == 404
+
+
+async def test_product_rating_stats_for_inactive_product(client, customer, admin):
+    product_id = await create_purchased_product(client, customer, admin)
+
+    await client.patch(
+        f"/api/v1/products/{product_id}",
+        json={"is_active": False},
+        headers=admin["headers"],
+    )
+
+    response = await client.get(f"/api/v1/reviews/product/{product_id}/stats")
+
+    assert response.status_code == 404

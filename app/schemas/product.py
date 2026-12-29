@@ -35,4 +35,16 @@ class ProductResponse(BaseModel):
     created_by: int
     category_id: int | None = None
 
+    average_rating: float = 0.0
+    total_reviews: int = 0
+    rating_distribution: dict[str, int] = Field(
+        default_factory=lambda: {
+            "1": 0,
+            "2": 0,
+            "3": 0,
+            "4": 0,
+            "5": 0,
+        }
+    )
+
     model_config = ConfigDict(from_attributes=True)

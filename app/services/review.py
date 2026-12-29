@@ -17,7 +17,7 @@ class ReviewService:
         self, user_id: int, product_id: int, rating: int, comment: str | None = None
     ):
 
-        product = await self.product_repository.get_by_id(user_id)
+        product = await self.product_repository.get_by_id(product_id)
 
         if not product or not product.is_active:
             raise ValueError("Product not found")
@@ -85,3 +85,11 @@ class ReviewService:
         await self.repository.delete(review)
 
         return True
+
+    async def get_product_rating_stats(self, product_id: int):
+        product = await self.product_repository.get_by_id(product_id)
+
+        if not product or not product.is_active:
+            raise ValueError("Product not found")
+
+        return await self.repository.get_product_rating_stats(product_id)
