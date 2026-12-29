@@ -2,7 +2,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.models.order import Order
+from app.models.order import Order, OrderItem
 
 
 class OrderRepository:
@@ -42,3 +42,16 @@ class OrderRepository:
     async def update(self, order: Order):
         await self.session.flush()
         return order
+
+    async def has_purchased_product(self, user_id: int, product_id: int):
+        result = await self.session.execute(
+            select(OrderItem.id)
+            .join(Order, OrderItem.order_id == Order.id)
+            .where(
+                Order.user_id == user_id,
+                OrderItem.product_id == product_id,
+                Order.status.in_(["processing", "shipped", "delivered"]).limit(1),
+            )
+        )
+
+        return result.scalar_one_or_none() is not None

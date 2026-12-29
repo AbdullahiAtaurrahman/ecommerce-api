@@ -4,12 +4,14 @@ from app.models.review import Review
 
 from app.repositories.review import ReviewRepository
 from app.repositories.product import ProductRepository
+from app.repositories.order import OrderRepository
 
 
 class ReviewService:
     def __init__(self, session: AsyncSession):
         self.repository = ReviewRepository(session)
         self.product_repository = ProductRepository(session)
+        self.order_repository = OrderRepository(session)
 
     async def create_review(
         self, user_id: int, product_id: int, rating: int, comment: str | None = None
@@ -23,6 +25,13 @@ class ReviewService:
         existing_review = await self.repository.get_by_user_and_product(
             user_id, product_id
         )
+
+        has_purchased = await self.order_repository.has_purchased_product(
+            user_id=user_id, product_id=product_id
+        )
+
+        if not has_purchased:
+            raise ValueError("You must purchase this product before reviewing it")
 
         if existing_review:
             raise ValueError("You have already reviewed this product")
