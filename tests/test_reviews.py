@@ -1,0 +1,299 @@
+from uuid import uuid4
+
+
+async def create_purchased_product(client, customer, admin):
+    # Create product
+    product_response = await client.post(
+        "/api/v1/products",
+        json={
+            "name": "Review Product",
+            "price": "100.00",
+            "stock_quantity": 10,
+        },
+        headers=admin["headers"],
+    )
+
+    assert product_response.status_code == 201
+
+    product_id = product_response.json()["id"]
+
+    # Add product to cart
+    cart_response = await client.post(
+        "/api/v1/cart/items",
+        json={
+            "product_id": product_id,
+            "quantity": 1,
+        },
+        headers=customer["headers"],
+    )
+
+    assert cart_response.status_code == 201
+
+    # Checkout
+    order_response = await client.post(
+        "/api/v1/orders/checkout",
+        headers=customer["headers"],
+    )
+
+    assert order_response.status_code == 201
+
+    order_id = order_response.json()["id"]
+
+    # Change order status to processing
+    status_response = await client.patch(
+        f"/api/v1/orders/{order_id}/status",
+        json={"status": "processing"},
+        headers=admin["headers"],
+    )
+
+    assert status_response.status_code == 200
+
+    return product_id
+
+
+async def create_second_customer(client):
+    user_data = {
+        "username": f"customer_{uuid4().hex[:8]}",
+        "email": f"customer_{uuid4().hex[:8]}@example.com",
+        "password": "password123",
+    }
+
+    await client.post(
+        "/api/v1/users/register",
+        json=user_data,
+    )
+
+    login_response = await client.post(
+        "/api/v1/users/login",
+        json={
+            "email": user_data["email"],
+            "password": user_data["password"],
+        },
+    )
+
+    token = login_response.json()["access_token"]
+
+    return {"headers": {"Authorization": f"Bearer {token}"}}
+
+
+async def test_customer_can_review_purchased_product(client, customer, admin):
+    product_id = await create_purchased_product(client, customer, admin)
+
+    response = await client.post(
+        "/api/v1/reviews/",
+        json={
+            "product_id": product_id,
+            "rating": 5,
+            "comment": "Excellent product!",
+        },
+        headers=customer["headers"],
+    )
+
+    assert response.status_code == 201
+    assert response.json()["rating"] == 5
+    assert response.json()["comment"] == "Excellent product!"
+
+
+async def test_unauthenticated_customer_cannot_create_review(client):
+    response = await client.post(
+        "/api/v1/reviews/",
+        json={
+            "product_id": 1,
+            "rating": 5,
+        },
+    )
+
+    assert response.status_code == 401
+
+
+async def test_customer_cannot_review_unpurchased_product(client, customer, admin):
+    product_response = await client.post(
+        "/api/v1/products",
+        json={
+            "name": "Unpurchased Product",
+            "price": "100.00",
+            "stock_quantity": 10,
+        },
+        headers=admin["headers"],
+    )
+
+    product_id = product_response.json()["id"]
+
+    response = await client.post(
+        "/api/v1/reviews/",
+        json={
+            "product_id": product_id,
+            "rating": 4,
+        },
+        headers=customer["headers"],
+    )
+
+    assert response.status_code == 403
+    assert "purchase this product" in response.json()["detail"]
+
+
+async def test_customer_cannot_review_inactive_product(client, customer, admin):
+    product_id = await create_purchased_product(client, customer, admin)
+
+    await client.patch(
+        f"/api/v1/products/{product_id}",
+        json={"is_active": False},
+        headers=admin["headers"],
+    )
+
+    response = await client.post(
+        "/api/v1/reviews/",
+        json={
+            "product_id": product_id,
+            "rating": 5,
+        },
+        headers=customer["headers"],
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Product not found"
+
+
+async def test_customer_cannot_review_same_product_twice(client, customer, admin):
+    product_id = await create_purchased_product(client, customer, admin)
+
+    payload = {
+        "product_id": product_id,
+        "rating": 5,
+    }
+
+    first_response = await client.post(
+        "/api/v1/reviews/",
+        json=payload,
+        headers=customer["headers"],
+    )
+
+    second_response = await client.post(
+        "/api/v1/reviews/",
+        json=payload,
+        headers=customer["headers"],
+    )
+
+    assert first_response.status_code == 201
+    assert second_response.status_code == 409
+    assert "already reviewed" in second_response.json()["detail"]
+
+
+async def test_customer_can_retrieve_product_reviews(client, customer, admin):
+    product_id = await create_purchased_product(client, customer, admin)
+
+    await client.post(
+        "/api/v1/reviews/",
+        json={
+            "product_id": product_id,
+            "rating": 4,
+            "comment": "Very good!",
+        },
+        headers=customer["headers"],
+    )
+
+    response = await client.get(f"/api/v1/reviews/product/{product_id}")
+
+    assert response.status_code == 200
+    assert len(response.json()) == 1
+    assert response.json()[0]["rating"] == 4
+
+
+async def test_customer_can_update_own_review(client, customer, admin):
+    product_id = await create_purchased_product(client, customer, admin)
+
+    create_response = await client.post(
+        "/api/v1/reviews/",
+        json={
+            "product_id": product_id,
+            "rating": 3,
+            "comment": "It is okay.",
+        },
+        headers=customer["headers"],
+    )
+
+    review_id = create_response.json()["id"]
+
+    response = await client.patch(
+        f"/api/v1/reviews/{review_id}",
+        json={
+            "rating": 5,
+            "comment": "I love this product!",
+        },
+        headers=customer["headers"],
+    )
+
+    assert response.status_code == 200
+    assert response.json()["rating"] == 5
+    assert response.json()["comment"] == "I love this product!"
+
+
+async def test_customer_cannot_update_another_customers_review(client, customer, admin):
+    product_id = await create_purchased_product(client, customer, admin)
+
+    create_response = await client.post(
+        "/api/v1/reviews/",
+        json={
+            "product_id": product_id,
+            "rating": 4,
+        },
+        headers=customer["headers"],
+    )
+
+    review_id = create_response.json()["id"]
+
+    second_customer = await create_second_customer(client)
+
+    response = await client.patch(
+        f"/api/v1/reviews/{review_id}",
+        json={"rating": 1},
+        headers=second_customer["headers"],
+    )
+
+    assert response.status_code == 403
+
+
+async def test_customer_can_delete_own_review(client, customer, admin):
+    product_id = await create_purchased_product(client, customer, admin)
+
+    create_response = await client.post(
+        "/api/v1/reviews/",
+        json={
+            "product_id": product_id,
+            "rating": 5,
+        },
+        headers=customer["headers"],
+    )
+
+    review_id = create_response.json()["id"]
+
+    response = await client.delete(
+        f"/api/v1/reviews/{review_id}",
+        headers=customer["headers"],
+    )
+
+    assert response.status_code == 204
+
+
+async def test_customer_cannot_delete_another_customers_review(client, customer, admin):
+    product_id = await create_purchased_product(client, customer, admin)
+
+    create_response = await client.post(
+        "/api/v1/reviews/",
+        json={
+            "product_id": product_id,
+            "rating": 4,
+        },
+        headers=customer["headers"],
+    )
+
+    review_id = create_response.json()["id"]
+
+    second_customer = await create_second_customer(client)
+
+    response = await client.delete(
+        f"/api/v1/reviews/{review_id}",
+        headers=second_customer["headers"],
+    )
+
+    assert response.status_code == 403

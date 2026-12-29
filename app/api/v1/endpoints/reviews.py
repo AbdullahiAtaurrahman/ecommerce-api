@@ -1,4 +1,4 @@
-from fastapi import APIRouter, status, HTTPException, Depends
+from fastapi import APIRouter, status, HTTPException, Depends, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
@@ -28,7 +28,22 @@ async def create_review(
             comment=payload.comment,
         )
     except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, setail=str(exc))
+
+        message = str(exc)
+
+        if message == "Product not found":
+            status_code = status.HTTP_404_NOT_FOUND
+        elif message == "You must purchase this product before reviewing it":
+            status_code = status.HTTP_403_FORBIDDEN
+        elif message == "You have already reviewed this product":
+            status_code = status.HTTP_409_CONFLICT
+        else:
+            status_code = status.HTTP_400_BAD_REQUEST
+
+        raise HTTPException(
+            status_code=status_code,
+            detail=message,
+        ) from exc
 
 
 @router.get("/product/{product_id}")
@@ -50,13 +65,18 @@ async def update_review(
     current_user: User = Depends(get_current_user),
 ):
     service = ReviewService(session)
+    try:
+        review = await service.update_review(
+            review_id=review_id,
+            user_id=current_user.id,
+            rating=payload.rating,
+            comment=payload.comment,
+        )
 
-    review = await service.update_review(
-        review_id=review_id,
-        user_id=current_user.id,
-        rating=payload.rating,
-        comment=payload.comment,
-    )
+    except PermissionError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)
+        ) from exc
 
     if not review:
         raise HTTPException(
@@ -66,7 +86,7 @@ async def update_review(
     return review
 
 
-@router.delete("/{review_id}")
+@router.delete("/{review_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_review(
     review_id: int,
     session: AsyncSession = Depends(get_db),
@@ -78,6 +98,8 @@ async def delete_review(
         deleted = await service.delete_review(
             review_id=review_id, user_id=current_user.id
         )
+
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
 
     except PermissionError as exc:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc))

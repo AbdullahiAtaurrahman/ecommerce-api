@@ -50,8 +50,9 @@ class OrderRepository:
             .where(
                 Order.user_id == user_id,
                 OrderItem.product_id == product_id,
-                Order.status.in_(["processing", "shipped", "delivered"]).limit(1),
+                Order.status.in_(["processing", "shipped", "delivered"]),
             )
+            .limit(1)
         )
 
         return result.scalar_one_or_none() is not None

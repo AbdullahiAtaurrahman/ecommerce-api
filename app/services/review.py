@@ -63,7 +63,7 @@ class ReviewService:
             return None
 
         if review.user_id != user_id:
-            raise ValueError("You cannot update another user's review")
+            raise PermissionError("You cannot update another user's review")
 
         if rating is not None:
             review.rating = rating
