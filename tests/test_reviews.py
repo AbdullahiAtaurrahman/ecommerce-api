@@ -410,3 +410,65 @@ async def test_product_rating_stats_for_inactive_product(client, customer, admin
     response = await client.get(f"/api/v1/reviews/product/{product_id}/stats")
 
     assert response.status_code == 404
+
+
+async def test_customer_can_clear_review_comment(client, customer, admin):
+    product_id = await create_purchased_product(client, customer, admin)
+
+    create_response = await client.post(
+        "/api/v1/reviews/",
+        json={
+            "product_id": product_id,
+            "rating": 5,
+            "comment": "Excellent product!",
+        },
+        headers=customer["headers"],
+    )
+
+    print(f"CREATE STATUS: {create_response.status_code}")
+    print(f"CREATE BODY: {create_response.text}")
+
+    assert create_response.status_code == 201
+
+    review_id = create_response.json()["id"]
+
+    response = await client.patch(
+        f"/api/v1/reviews/{review_id}",
+        json={"comment": None},
+        headers=customer["headers"],
+    )
+
+    print("UPDATE STATUS:", response.status_code)
+    print("UPDATE BODY:", response.text)
+
+    assert response.status_code == 200
+    assert response.json()["comment"] is None
+
+
+async def test_update_rating_preserves_comment(client, customer, admin):
+    product_id = await create_purchased_product(client, customer, admin)
+
+    create_response = await client.post(
+        "/api/v1/reviews/",
+        json={
+            "product_id": product_id,
+            "rating": 3,
+            "comment": "Good product",
+        },
+        headers=customer["headers"],
+    )
+
+    review_id = create_response.json()["id"]
+
+    response = await client.patch(
+        f"/api/v1/reviews/{review_id}",
+        json={"rating": 5},
+        headers=customer["headers"],
+    )
+
+    print("UPDATE STATUS:", create_response.status_code)
+    print("UPDATE BODY:", create_response.text)
+
+    assert response.status_code == 200
+    assert response.json()["rating"] == 5
+    assert response.json()["comment"] == "Good product"
