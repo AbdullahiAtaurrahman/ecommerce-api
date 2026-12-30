@@ -74,8 +74,7 @@ async def update_review(
         review = await service.update_review(
             review_id=review_id,
             user_id=current_user.id,
-            rating=payload.rating,
-            comment=payload.comment,
+            update_data=payload.model_dump(exclude_unset=True),
         )
 
     except PermissionError as exc:

@@ -52,13 +52,7 @@ class ReviewService:
 
         return await self.repository.get_by_product(product_id, skip=skip, limit=limit)
 
-    async def update_review(
-        self,
-        review_id: int,
-        user_id: int,
-        rating: int | None = None,
-        comment: str | None = None,
-    ):
+    async def update_review(self, review_id: int, user_id: int, update_data: dict):
         review = await self.repository.get_by_id(review_id)
 
         if not review:
@@ -67,11 +61,8 @@ class ReviewService:
         if review.user_id != user_id:
             raise PermissionError("You cannot update another user's review")
 
-        if rating is not None:
-            review.rating = rating
-
-        if comment is not None:
-            review.comment = comment
+        for field, value in update_data.items():
+            setattr(review, field, value)
 
         return await self.repository.update(review)
 
