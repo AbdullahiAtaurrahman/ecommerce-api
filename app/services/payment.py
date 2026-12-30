@@ -1,12 +1,12 @@
 import uuid
+from decimal import Decimal
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.payment import Payment
 from app.repositories.payment import PaymentRepository
 from app.repositories.order import OrderRepository
-
-from app.gateways.mock_payment import MockPaymentGateway
+from app.gateways.paystack import PaystackGateway, PaystackError
 
 
 class PaymentService:
@@ -14,15 +14,9 @@ class PaymentService:
         self.session = session
         self.repository = PaymentRepository(session)
         self.order_repository = OrderRepository(session)
-        self.gateway = MockPaymentGateway()
+        self.gateway = PaystackGateway()
 
-    async def initiate_payment(
-        self,
-        order_id: int,
-        user_id: int,
-        payment_method: str,
-        simulate_status: str = "successful",
-    ):
+    async def initiate_payment(self, order_id: int, user_id: int, user_email: str):
         try:
             order = await self.order_repository.get_by_id(order_id)
 
@@ -40,27 +34,30 @@ class PaymentService:
             if order.status != "pending":
                 raise ValueError("Only pending orders can be paid for")
 
-            gateway_result = await self.gateway.process_payment(
-                amount=order.total_amount,
-                payment_method=payment_method,
-                simulate_status=simulate_status,
+            amount_in_kobo = int(order.total_amount * Decimal("100"))
+
+            reference = str(uuid.uuid4())
+
+            gateway_result = await self.gateway.initialize_transaction(
+                email=user_email, amount=amount_in_kobo, reference=reference
             )
 
             payment = Payment(
                 order_id=order.id,
                 amount=order.total_amount,
-                payment_method=payment_method,
-                status=gateway_result["status"],
-                transaction_reference=gateway_result["transaction_reference"],
+                payment_method="paystack",
+                status="pending",
+                transaction_reference=gateway_result["reference"],
             )
-
-            if gateway_result["status"] == "successful":
-                order.status = "processing"
 
             await self.repository.create(payment)
             await self.session.commit()
 
-            return await self.repository.get_by_id(payment.id)
+            return {
+                "payment": await self.repository.get_by_id(payment.id),
+                "authorization_url": gateway_result["authorization_url"],
+                "access_code": gateway_result["access_code"],
+            }
 
         except Exception:
             await self.session.rollback()

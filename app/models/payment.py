@@ -14,7 +14,7 @@ class Payment(Base):
     order_id: Mapped[int] = mapped_column(
         ForeignKey("orders.id"), nullable=False, unique=True, index=True
     )
-    amount: Mapped[int] = mapped_column(Numeric(10, 2), nullable=False)
+    amount: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
     payment_method: Mapped[str] = mapped_column(
         String(50),
         nullable=False,
