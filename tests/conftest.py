@@ -143,10 +143,26 @@ def mock_paystack(monkeypatch):
             "reference": reference,
         }
 
+    async def mock_verify_transaction(self, reference):
+        calls["verified_reference"] = reference
+
+        return {
+            "status": calls.get("verification_status", "success"),
+            "reference": reference,
+            "amount": calls.get("verification_amount", 20000),
+            "currency": calls.get("verification_currency", "NGN"),
+        }
+
     monkeypatch.setattr(
         PaystackGateway,
         "initialize_transaction",
         mock_initialize_transaction,
+    )
+
+    monkeypatch.setattr(
+        PaystackGateway,
+        "verify_transaction",
+        mock_verify_transaction,
     )
 
     return calls

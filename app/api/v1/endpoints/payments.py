@@ -47,10 +47,10 @@ async def initiate_payment(
         ) from error
 
 
-@router.post("/{payment}/verify", response_model=PaymentVerificationResponse)
+@router.post("/{payment_id}/verify", response_model=PaymentVerificationResponse)
 async def verify_payment(
     payment_id: int,
-    session: Asyncsession = Depends(get_db),
+    session: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     service = PaymentService(session)

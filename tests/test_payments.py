@@ -276,3 +276,153 @@ async def test_payment_initialization_does_not_change_other_orders(
 
     assert second_order_response.status_code == 200
     assert second_order_response.json()["status"] == "pending"
+
+
+async def test_customer_can_verify_successful_payment(
+    client, customer, admin, mock_paystack
+):
+    order = await create_test_order(client, customer, admin)
+
+    payment_response = await client.post(
+        "/api/v1/payments/initialize",
+        json={"order_id": order["id"]},
+        headers=customer["headers"],
+    )
+
+    payment_id = payment_response.json()["payment"]["id"]
+
+    response = await client.post(
+        f"/api/v1/payments/{payment_id}/verify",
+        headers=customer["headers"],
+    )
+
+    assert response.status_code == 200
+    assert response.json()["payment"]["status"] == "successful"
+    assert response.json()["message"] == "Payment verified successfully"
+
+    order_response = await client.get(
+        f"/api/v1/orders/{order['id']}",
+        headers=customer["headers"],
+    )
+
+    assert order_response.json()["status"] == "processing"
+
+
+async def test_failed_payment_keeps_order_pending(
+    client, customer, admin, mock_paystack
+):
+    mock_paystack["verification_status"] = "failed"
+
+    order = await create_test_order(client, customer, admin)
+
+    payment_response = await client.post(
+        "/api/v1/payments/initialize",
+        json={"order_id": order["id"]},
+        headers=customer["headers"],
+    )
+
+    payment_id = payment_response.json()["payment"]["id"]
+
+    response = await client.post(
+        f"/api/v1/payments/{payment_id}/verify",
+        headers=customer["headers"],
+    )
+
+    assert response.status_code == 200
+    assert response.json()["payment"]["status"] == "failed"
+
+    order_response = await client.get(
+        f"/api/v1/orders/{order['id']}",
+        headers=customer["headers"],
+    )
+
+    assert order_response.json()["status"] == "pending"
+
+
+async def test_payment_verification_rejects_amount_mismatch(
+    client, customer, admin, mock_paystack
+):
+    mock_paystack["verification_amount"] = 10000
+
+    order = await create_test_order(client, customer, admin)
+
+    payment_response = await client.post(
+        "/api/v1/payments/initialize",
+        json={"order_id": order["id"]},
+        headers=customer["headers"],
+    )
+
+    payment_id = payment_response.json()["payment"]["id"]
+
+    response = await client.post(
+        f"/api/v1/payments/{payment_id}/verify",
+        headers=customer["headers"],
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Payment amount mismatch"
+
+
+async def test_payment_verification_rejects_currency_mismatch(
+    client, customer, admin, mock_paystack
+):
+    mock_paystack["verification_currency"] = "USD"
+
+    order = await create_test_order(client, customer, admin)
+
+    payment_response = await client.post(
+        "/api/v1/payments/initialize",
+        json={"order_id": order["id"]},
+        headers=customer["headers"],
+    )
+
+    payment_id = payment_response.json()["payment"]["id"]
+
+    response = await client.post(
+        f"/api/v1/payments/{payment_id}/verify",
+        headers=customer["headers"],
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Payment currency mismatch"
+
+
+async def test_customer_cannot_verify_another_users_payment(
+    client, customer, admin, mock_paystack
+):
+    order = await create_test_order(client, customer, admin)
+
+    payment_response = await client.post(
+        "/api/v1/payments/initialize",
+        json={"order_id": order["id"]},
+        headers=customer["headers"],
+    )
+
+    payment_id = payment_response.json()["payment"]["id"]
+
+    await client.post(
+        "/api/v1/users/register",
+        json={
+            "username": "paymentcustomer",
+            "email": "paymentcustomer@example.com",
+            "password": "password123",
+        },
+    )
+
+    login_response = await client.post(
+        "/api/v1/users/login",
+        json={
+            "email": "paymentcustomer@example.com",
+            "password": "password123",
+        },
+    )
+
+    headers = {"Authorization": f"Bearer {login_response.json()['access_token']}"}
+
+    response = await client.post(
+        f"/api/v1/payments/{payment_id}/verify",
+        headers=headers,
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Payment not found"

@@ -70,7 +70,7 @@ class PaymentService:
             if payment is None:
                 raise ValueError("Payment not found")
 
-            order = await self.repository.get_by_id(payment.order_id)
+            order = await self.order_repository.get_by_id(payment.order_id)
 
             if order is None or order.user_id != user_id:
                 raise ValueError("Payment not found")
@@ -100,7 +100,7 @@ class PaymentService:
                 payment.status = "successful"
                 order.status = "processing"
 
-                message = " Payment verified successfully"
+                message = "Payment verified successfully"
 
             else:
                 payment.status = "failed"
@@ -110,7 +110,7 @@ class PaymentService:
             await self.session.commit()
 
             return {
-                "payment": message,
+                "payment": payment,
                 "message": message,
             }
 
