@@ -63,6 +63,61 @@ class PaymentService:
             await self.session.rollback()
             raise
 
+    async def verify_payment(self, payment_id: int, user_id: int):
+        try:
+            payment = await self.repository.get_by_id(payment_id)
+
+            if payment is None:
+                raise ValueError("Payment not found")
+
+            order = await self.repository.get_by_id(payment.order_id)
+
+            if order is None or order.user_id != user_id:
+                raise ValueError("Payment not found")
+
+            if payment.status != "pending":
+                raise ValueError("Only pending payments can be verified")
+
+            result = await self.gateway.verify_transaction(
+                payment.transaction_reference
+            )
+            # Confirm the transaction reference
+            if result.get("reference") != payment.transaction_reference:
+                raise ValueError("Payment reference mismatch")
+
+            # Confirm the transaction amount
+            expected_amount = int(payment.amount * Decimal("100"))
+
+            if result.get("amount") != expected_amount:
+                raise ValueError("Payment amount mismatch")
+
+            # Confirm the transaction currency
+            if result.get("currency") != "NGN":
+                raise ValueError("Payment currency mismatch")
+
+            # Update records only after validating Paystack's response.
+            if result.get("status") == "success":
+                payment.status = "successful"
+                order.status = "processing"
+
+                message = " Payment verified successfully"
+
+            else:
+                payment.status = "failed"
+
+                message = "Payment was not successful"
+
+            await self.session.commit()
+
+            return {
+                "payment": message,
+                "message": message,
+            }
+
+        except:
+            await self.session.rollback()
+            raise
+
     async def get_payment(self, payment_id: int, user_id: int):
         payment = await self.repository.get_by_id(payment_id)
 

@@ -8,6 +8,7 @@ from app.schemas.payment import (
     PaymentCreate,
     PaymentResponse,
     PaymentInitializationResponse,
+    PaymentVerificationResponse,
 )
 from app.services.payment import PaymentService
 from app.gateways.paystack import PaystackError
@@ -43,6 +44,33 @@ async def initiate_payment(
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="Payment provider is temporarily unavailable",
+        ) from error
+
+
+@router.post("/{payment}/verify", response_model=PaymentVerificationResponse)
+async def verify_payment(
+    payment_id: int,
+    session: Asyncsession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    service = PaymentService(session)
+
+    try:
+        return await service.verify_payment(
+            payment_id=payment_id,
+            user_id=current_user.id,
+        )
+
+    except ValueError as error:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(error),
+        ) from error
+
+    except PaystackError as error:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Unable to verify payment with Paystack",
         ) from error
 
 
