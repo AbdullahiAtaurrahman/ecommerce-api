@@ -1,6 +1,8 @@
 import pytest
 import pytest_asyncio
 
+from app.gateways.paystack import PaystackGateway
+
 from uuid import uuid4
 from httpx import AsyncClient, ASGITransport
 
@@ -118,3 +120,33 @@ async def admin(client):
         "token": token,
         "headers": {"Authorization": f"Bearer {token}"},
     }
+
+
+@pytest.fixture
+def mock_paystack(monkeypatch):
+    calls = {}
+
+    async def mock_initialize_transaction(
+        self,
+        email,
+        amount,
+        reference,
+        callback_url=None,
+    ):
+        calls["email"] = email
+        calls["amount"] = amount
+        calls["reference"] = reference
+
+        return {
+            "authorization_url": "https://checkout.paystack.com/test",
+            "access_code": "test_access_code",
+            "reference": reference,
+        }
+
+    monkeypatch.setattr(
+        PaystackGateway,
+        "initialize_transaction",
+        mock_initialize_transaction,
+    )
+
+    return calls
