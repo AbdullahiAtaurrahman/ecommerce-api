@@ -7,16 +7,17 @@ from app.models.user import User
 from app.schemas.payment import (
     PaymentCreate,
     PaymentResponse,
-    PaymentStatusUpdate,
+    PaymentInitializationResponse,
 )
 from app.services.payment import PaymentService
+from app.gateways.paystack import PaystackError
 
 router = APIRouter()
 
 
 @router.post(
-    "/",
-    response_model=PaymentResponse,
+    "/initialize",
+    response_model=PaymentInitializationResponse,
     status_code=status.HTTP_201_CREATED,
 )
 async def initiate_payment(
@@ -30,14 +31,19 @@ async def initiate_payment(
         return await service.initiate_payment(
             order_id=payment_data.order_id,
             user_id=current_user.id,
-            payment_method=payment_data.payment_method,
-            simulate_status=payment_data.simulate_status,
+            user_email=current_user.email,
         )
     except ValueError as error:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(error),
-        )
+        ) from error
+
+    except PaystackError as error:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Payment provider is temporarily unavailable",
+        ) from error
 
 
 @router.get(

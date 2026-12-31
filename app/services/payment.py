@@ -78,19 +78,3 @@ class PaymentService:
 
     async def get_all_payments(self):
         return await self.repository.get_all()
-
-    async def update_payment_status(
-        self,
-        payment_id: int,
-        status: str,
-    ):
-        payment = await self.repository.get_by_id(payment_id)
-
-        if payment is None:
-            return None
-
-        payment.status = status
-
-        await self.session.commit()
-
-        return await self.repository.get_by_id(payment_id)
