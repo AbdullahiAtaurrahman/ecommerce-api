@@ -8,6 +8,7 @@ from app.api.v1.endpoints import cart
 from app.api.v1.endpoints import orders
 from app.api.v1.endpoints import payments
 from app.api.v1.endpoints import reviews
+from app.api.v1.endpoints import paystack_webhook
 
 app = FastAPI(
     title="E-commerce API",
@@ -63,6 +64,12 @@ app.include_router(
     reviews.router,
     prefix="/api/v1/reviews",
     tags=["Reviews"],
+)
+
+app.include_router(
+    paystack_webhook.router,
+    prefix="/api/v1/webhooks",
+    tags=["Webhooks"],
 )
 
 

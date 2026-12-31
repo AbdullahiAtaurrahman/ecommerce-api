@@ -19,6 +19,13 @@ class PaymentRepository:
         )
         return result.scalar_one_or_none()
 
+    async def get_by_reference(self, reference: str):
+        result = await self.session.execute(
+            select(Payment).where(Payment.transaction_reference == reference)
+        )
+
+        return result.scalar_one_or_none()
+
     async def get_by_order_id(self, order_id: int):
         result = await self.session.execute(
             select(Payment).where(Payment.order_id == order_id)
