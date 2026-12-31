@@ -99,13 +99,14 @@ class PaymentService:
             if result.get("status") == "success":
                 payment.status = "successful"
                 order.status = "processing"
-
                 message = "Payment verified successfully"
 
-            else:
+            elif result.get("status") == "failed":
                 payment.status = "failed"
-
                 message = "Payment was not successful"
+
+            else:
+                raise ValueError("Payment is not yet complete")
 
             await self.session.commit()
 

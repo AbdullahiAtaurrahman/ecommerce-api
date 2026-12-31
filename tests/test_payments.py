@@ -480,3 +480,51 @@ async def test_successful_payment_cannot_be_verified_twice(
 
     assert second_response.status_code == 400
     assert second_response.json()["detail"] == ("Only pending payments can be verified")
+
+
+async def test_pending_paystack_transaction_remains_pending(
+    client, customer, admin, mock_paystack
+):
+    mock_paystack["verification_status"] = "pending"
+
+    order = await create_test_order(client, customer, admin)
+
+    payment_response = await client.post(
+        "/api/v1/payments/initialize",
+        json={"order_id": order["id"]},
+        headers=customer["headers"],
+    )
+
+    payment_id = payment_response.json()["payment"]["id"]
+
+    response = await client.post(
+        f"/api/v1/payments/{payment_id}/verify",
+        headers=customer["headers"],
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Payment is not yet complete"
+
+
+async def test_unknown_paystack_status_is_rejected(
+    client, customer, admin, mock_paystack
+):
+    mock_paystack["verification_status"] = "processing"
+
+    order = await create_test_order(client, customer, admin)
+
+    payment_response = await client.post(
+        "/api/v1/payments/initialize",
+        json={"order_id": order["id"]},
+        headers=customer["headers"],
+    )
+
+    payment_id = payment_response.json()["payment"]["id"]
+
+    response = await client.post(
+        f"/api/v1/payments/{payment_id}/verify",
+        headers=customer["headers"],
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Payment is not yet complete"
