@@ -148,7 +148,7 @@ def mock_paystack(monkeypatch):
 
         return {
             "status": calls.get("verification_status", "success"),
-            "reference": reference,
+            "reference": calls.get("verification_reference", reference),
             "amount": calls.get("verification_amount", 20000),
             "currency": calls.get("verification_currency", "NGN"),
         }

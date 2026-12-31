@@ -426,3 +426,57 @@ async def test_customer_cannot_verify_another_users_payment(
 
     assert response.status_code == 400
     assert response.json()["detail"] == "Payment not found"
+
+
+async def test_payment_verification_rejects_reference_mismatch(
+    client, customer, admin, mock_paystack
+):
+    order = await create_test_order(client, customer, admin)
+
+    payment_response = await client.post(
+        "/api/v1/payments/initialize",
+        json={"order_id": order["id"]},
+        headers=customer["headers"],
+    )
+
+    payment_id = payment_response.json()["payment"]["id"]
+
+    mock_paystack["verification_reference"] = "incorrect-reference"
+
+    response = await client.post(
+        f"/api/v1/payments/{payment_id}/verify",
+        headers=customer["headers"],
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Payment reference mismatch"
+
+
+async def test_successful_payment_cannot_be_verified_twice(
+    client, customer, admin, mock_paystack
+):
+    order = await create_test_order(client, customer, admin)
+
+    payment_response = await client.post(
+        "/api/v1/payments/initialize",
+        json={"order_id": order["id"]},
+        headers=customer["headers"],
+    )
+
+    payment_id = payment_response.json()["payment"]["id"]
+
+    first_response = await client.post(
+        f"/api/v1/payments/{payment_id}/verify",
+        headers=customer["headers"],
+    )
+
+    assert first_response.status_code == 200
+    assert first_response.json()["payment"]["status"] == "successful"
+
+    second_response = await client.post(
+        f"/api/v1/payments/{payment_id}/verify",
+        headers=customer["headers"],
+    )
+
+    assert second_response.status_code == 400
+    assert second_response.json()["detail"] == ("Only pending payments can be verified")
