@@ -190,3 +190,139 @@ async def test_duplicate_successful_webhook(
 
     assert first_response.status_code == 200
     assert second_response.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_webhook_rejects_incorrect_amount(
+    client,
+    customer,
+    admin,
+    mock_paystack,
+):
+    order = await create_test_order(client, customer, admin)
+
+    payment_response = await client.post(
+        "/api/v1/payments/initialize",
+        json={"order_id": order["id"]},
+        headers=customer["headers"],
+    )
+
+    payment = payment_response.json()["payment"]
+
+    payload = json.dumps(
+        {
+            "event": "charge.success",
+            "data": {
+                "reference": payment["transaction_reference"],
+                "amount": 999999,
+                "currency": "NGN",
+                "status": "success",
+            },
+        }
+    ).encode("utf-8")
+
+    signature = create_paystack_signature(payload)
+
+    response = await client.post(
+        "/api/v1/webhooks/paystack",
+        content=payload,
+        headers={
+            "x-paystack-signature": signature,
+            "Content-Type": "application/json",
+        },
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Payment amount mismatch"
+
+
+@pytest.mark.asyncio
+async def test_webhook_rejects_incorrect_currency(
+    client,
+    customer,
+    admin,
+    mock_paystack,
+):
+    order = await create_test_order(client, customer, admin)
+
+    payment_response = await client.post(
+        "/api/v1/payments/initialize",
+        json={"order_id": order["id"]},
+        headers=customer["headers"],
+    )
+
+    payment = payment_response.json()["payment"]
+
+    payload = json.dumps(
+        {
+            "event": "charge.success",
+            "data": {
+                "reference": payment["transaction_reference"],
+                "amount": int(float(payment["amount"]) * 100),
+                "currency": "USD",
+                "status": "success",
+            },
+        }
+    ).encode("utf-8")
+
+    signature = create_paystack_signature(payload)
+
+    response = await client.post(
+        "/api/v1/webhooks/paystack",
+        content=payload,
+        headers={
+            "x-paystack-signature": signature,
+            "Content-Type": "application/json",
+        },
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Payment currency mismatch"
+
+
+@pytest.mark.asyncio
+async def test_webhook_rejects_unknown_reference(client):
+    payload = json.dumps(
+        {
+            "event": "charge.success",
+            "data": {
+                "reference": "unknown-transaction-reference",
+                "amount": 20000,
+                "currency": "NGN",
+                "status": "success",
+            },
+        }
+    ).encode("utf-8")
+
+    signature = create_paystack_signature(payload)
+
+    response = await client.post(
+        "/api/v1/webhooks/paystack",
+        content=payload,
+        headers={
+            "x-paystack-signature": signature,
+            "Content-Type": "application/json",
+        },
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Payment not found"
+
+
+@pytest.mark.asyncio
+async def test_webhook_rejects_invalid_json(client):
+    payload = b'{"event": "charge.success",'
+
+    signature = create_paystack_signature(payload)
+
+    response = await client.post(
+        "/api/v1/webhooks/paystack",
+        content=payload,
+        headers={
+            "x-paystack-signature": signature,
+            "Content-Type": "application/json",
+        },
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Invalid JSON payload"

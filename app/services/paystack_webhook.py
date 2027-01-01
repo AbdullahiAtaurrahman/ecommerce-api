@@ -19,7 +19,9 @@ class PaystackWebhookService:
             if not reference:
                 raise ValueError("Transaction reference is missing")
 
-            payment = await self.payment_repository.get_by_reference(reference)
+            payment = await self.payment_repository.get_by_reference(
+                reference, for_update=True
+            )
 
             if payment is None:
                 raise ValueError("Payment not found")

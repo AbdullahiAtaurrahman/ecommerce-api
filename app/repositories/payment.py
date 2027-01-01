@@ -19,10 +19,13 @@ class PaymentRepository:
         )
         return result.scalar_one_or_none()
 
-    async def get_by_reference(self, reference: str):
-        result = await self.session.execute(
-            select(Payment).where(Payment.transaction_reference == reference)
-        )
+    async def get_by_reference(self, reference: str, for_update: bool = False):
+        query = select(Payment).where(Payment.transaction_reference == reference)
+
+        if for_update:
+            query = query.with_for_update()
+
+        result = await self.session.execute(query)
 
         return result.scalar_one_or_none()
 
