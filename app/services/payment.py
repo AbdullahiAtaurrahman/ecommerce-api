@@ -1,5 +1,6 @@
 import uuid
 from decimal import Decimal
+from sqlalchemy import select
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -65,8 +66,9 @@ class PaymentService:
 
     async def verify_payment(self, payment_id: int, user_id: int):
         try:
-            payment = await self.repository.get_by_id(payment_id)
-
+            payment = payment = await self.session.scalar(
+                select(Payment).where(Payment.id == payment_id).with_for_update()
+            )
             if payment is None:
                 raise ValueError("Payment not found")
 
@@ -81,6 +83,10 @@ class PaymentService:
             result = await self.gateway.verify_transaction(
                 payment.transaction_reference
             )
+
+            if not isinstance(result, dict):
+                raise ValueError("Invalid Paystack verification response")
+
             # Confirm the transaction reference
             if result.get("reference") != payment.transaction_reference:
                 raise ValueError("Payment reference mismatch")
@@ -115,7 +121,7 @@ class PaymentService:
                 "message": message,
             }
 
-        except:
+        except Exception:
             await self.session.rollback()
             raise
 

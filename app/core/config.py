@@ -1,12 +1,14 @@
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import Field
 
 
 class Settings(BaseSettings):
     DATABASE_URL: str
-    SECRET_KEY: str
+    SECRET_KEY: str = Field(min_length=32)
     ALGORITHM: str = "HS256"
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
-    TEST_DATABASE_URL: str
+    DEBUG: bool = False
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(default=30, gt=0)
+    TEST_DATABASE_URL: str | None = None
 
     PAYSTACK_SECRET_KEY: str
     PAYSTACK_BASE_URL: str = "https://api.paystack.co"
